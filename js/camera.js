@@ -3,9 +3,11 @@
  * Two ways to move the main camera, switched with the C key:
  * orbit (OrbitControls + keyboard panning) and free fly (look
  * around with the right mouse button, fly with the keyboard).
+ * In both, dragging with the wheel (middle button) held slides the
+ * view over the floor plan like W A S D do.
  * All movement is scaled by delta time and stays inside the room.
  * Author:  Andrii Kolomiiets
- * Version: 3.0, 2026-12-01
+ * Version: 3.1, 2026-12-01
  */
 import { addMessages, t } from './i18n.js';
 import { ROOM, guiLabel } from './environment.js';
@@ -17,7 +19,7 @@ addMessages({
     'cam.speed': 'Fly speed',
     'cam.sensitivity': 'Look sensitivity',
     'cam.toastFree': 'Free camera: hold the right mouse button to look around, W A S D to fly, Q / E down and up. C returns to the orbit camera.',
-    'cam.toastOrbit': 'Orbit camera: drag to rotate, wheel to zoom, W A S D to move the view. C switches to the free camera.',
+    'cam.toastOrbit': 'Orbit camera: drag to rotate, wheel to zoom, W A S D or dragging with the wheel held to move the view. C switches to the free camera.',
   },
   sk: {
     'cam.title': 'Režim kamery',
@@ -25,13 +27,18 @@ addMessages({
     'cam.speed': 'Rýchlosť letu',
     'cam.sensitivity': 'Citlivosť otáčania',
     'cam.toastFree': 'Voľná kamera: držte pravé tlačidlo myši a rozhliadajte sa, W A S D let, Q / E dole a hore. C vráti orbitálnu kameru.',
-    'cam.toastOrbit': 'Orbitálna kamera: ťahaním otáčate, kolieskom približujete, W A S D posúva pohľad. C prepne na voľnú kameru.',
+    'cam.toastOrbit': 'Orbitálna kamera: ťahaním otáčate, kolieskom približujete, W A S D alebo ťahanie so stlačeným kolieskom posúva pohľad. C prepne na voľnú kameru.',
   },
 });
 
-const PAN_SPEED = 5;        // orbit mode: keyboard speed of the view (units per second)
-const TARGET_LIMIT = { min: [-12, -1, -4], max: [12, 8, 7] }; // where the orbit target may go (reaches the side table)
-const WALL_GAP = 1.2;       // the camera stays this far from walls, floor and ceiling
+const PAN_SPEED = 7;        // orbit mode: keyboard speed of the view (units per second)
+const FLY_SPEED = 11;       // free mode: keyboard speed at the start (units per second, GUI)
+const DRAG_STEP = 0.02;     // wheel-button drag: units the view moves per pixel dragged
+const MIDDLE = 1;           // MouseEvent.button of the wheel
+const MIDDLE_HELD = 4;      // its bit in MouseEvent.buttons
+const TARGET_LIMIT = { min: [-8, -1, -3], max: [14, 8, 9] }; // where the orbit target may go (desk, side table and a little around)
+const WALL_GAP = 2;         // the camera stays this far from walls and floor (clear of shelves and pictures)
+const HEAD_ROOM = 4.8;      // and this far under the ceiling, below the pendant lamp
 const MAX_DISTANCE = 22;    // orbit mode: farthest zoom out
 const PIVOT_AHEAD = 6;      // free mode: the orbit target is kept this far in front of the camera
 const PIVOT_Y = 0.4;        // back in orbit mode the target lands on this height when the camera looks down at it
@@ -59,29 +66,32 @@ export function initCamera(ctx) {
   const { THREE, camera, controls, renderer, gui } = ctx;
   const canvas = renderer.domElement;
   const { clamp } = THREE.MathUtils;
-  const settings = { free: false, speed: 8, sensitivity: 1 };
+  const settings = { free: false, speed: FLY_SPEED, sensitivity: 1 };
   const held = new Set();                 // codes of the movement keys that are down
   const velocity = new THREE.Vector3();   // current speed, eased towards the keys
   const wish = new THREE.Vector3();
   const forward = new THREE.Vector3();
   const right = new THREE.Vector3();
   const step = new THREE.Vector3();
+  const drag = new THREE.Vector2();       // wheel-button drag since the last frame (px)
   const euler = new THREE.Euler(0, 0, 0, 'YXZ'); // yaw (y), then pitch (x), no roll
   const aim = { yaw: 0, pitch: 0 };       // free mode: where the mouse wants to look
   let looking = false;                    // free mode: right button is held
+  let dragging = false;                   // wheel button is held
   let orbitLimits = null;                 // polar limits of OrbitControls, parked during free mode
 
   ctx.cameraMode = 'orbit';
   controls.maxDistance = MAX_DISTANCE;
+  controls.mouseButtons.MIDDLE = null;    // the wheel button slides the view here, OrbitControls must not dolly with it
 
   // ============================================================
   // Limits
   // ============================================================
-  // Moves a point back into the room, WALL_GAP away from every surface
+  // Moves a point back into the room, WALL_GAP away from walls and floor, HEAD_ROOM under the ceiling
   // in:  p – Vector3, changed in place
   function clampToRoom(p) {
     p.x = clamp(p.x, ROOM.minX + WALL_GAP, ROOM.maxX - WALL_GAP);
-    p.y = clamp(p.y, ROOM.floor + WALL_GAP, ROOM.ceiling - WALL_GAP);
+    p.y = clamp(p.y, ROOM.floor + WALL_GAP, ROOM.ceiling - HEAD_ROOM);
     p.z = clamp(p.z, ROOM.minZ + WALL_GAP, ROOM.maxZ - WALL_GAP);
   }
 
@@ -142,7 +152,7 @@ export function initCamera(ctx) {
   ctx.actions.toggleCamera = () => setFree(!settings.free);
 
   // ============================================================
-  // Input: movement keys, C, right-button look, wheel
+  // Input: movement keys, C, right-button look, wheel-button drag, wheel
   // ============================================================
   window.addEventListener('keydown', e => {
     if (!keyForScene(e)) return;
@@ -157,10 +167,15 @@ export function initCamera(ctx) {
   window.addEventListener('blur', () => held.clear());
 
   canvas.addEventListener('contextmenu', e => e.preventDefault());
+  canvas.addEventListener('mousedown', e => e.button === MIDDLE && e.preventDefault()); // no browser autoscroll
   canvas.addEventListener('pointerdown', e => {
-    if (!settings.free || e.button !== 2) return;
-    looking = true;
-    canvas.setPointerCapture(e.pointerId);
+    if (e.button === MIDDLE) {
+      dragging = true;
+      drag.set(0, 0);
+    } else if (settings.free && e.button === 2) {
+      looking = true;
+      canvas.setPointerCapture(e.pointerId);
+    }
   });
   canvas.addEventListener('pointermove', e => {
     if (!looking) return;
@@ -168,6 +183,11 @@ export function initCamera(ctx) {
     aim.pitch = clamp(aim.pitch - e.movementY * LOOK_STEP * settings.sensitivity, -PITCH_LIMIT, PITCH_LIMIT);
   });
   for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) canvas.addEventListener(type, () => (looking = false));
+  // the drag goes on over UI windows and ends with the first move after the button is let go, wherever that is
+  window.addEventListener('pointermove', e => {
+    dragging &&= (e.buttons & MIDDLE_HELD) !== 0;
+    if (dragging) drag.set(drag.x + e.movementX, drag.y + e.movementY);
+  });
   canvas.addEventListener('wheel', e => {
     if (!settings.free) return;
     e.preventDefault();
@@ -175,7 +195,8 @@ export function initCamera(ctx) {
   }, { passive: false });
 
   // ============================================================
-  // Every frame: ease the speed towards the held keys and move
+  // Every frame: ease the speed towards the held keys, add the
+  // wheel-button drag and move
   // ============================================================
   // in:  dt – seconds since the last frame
   ctx.on('update', dt => {
@@ -185,7 +206,9 @@ export function initCamera(ctx) {
       euler.set(euler.x + (aim.pitch - euler.x) * k, euler.y + (aim.yaw - euler.y) * k, 0);
       camera.quaternion.setFromEuler(euler);
     }
-    viewDirection().setY(0).normalize();
+    // "forward" on the floor plan; looking straight down it is the top of the picture
+    if (viewDirection().setY(0).lengthSq() < 1e-4) forward.set(0, 1, 0).applyQuaternion(camera.quaternion).setY(0);
+    forward.normalize();
     right.crossVectors(forward, camera.up).normalize();
     wish.set(0, 0, 0);
     for (const code of held) {
@@ -197,6 +220,8 @@ export function initCamera(ctx) {
     velocity.lerp(wish, 1 - Math.exp(-dt * EASE)); // frame-rate independent ease
 
     step.copy(velocity).multiplyScalar(dt);
+    step.addScaledVector(right, drag.x * DRAG_STEP).addScaledVector(forward, -drag.y * DRAG_STEP); // drag right / up = D / W
+    drag.set(0, 0);
     camera.position.add(step);
     if (settings.free) {
       clampToRoom(camera.position);

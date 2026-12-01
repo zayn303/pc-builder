@@ -1,12 +1,13 @@
 /*
  * PC Builder 3D – lighting.js
  * Lights and materials (lesson L08): ambient light, a ceiling
- * SpotLight with shadows aimed at the case, a warm PointLight as
- * the room bulb, light helpers, shadow map types and a switch
- * between the Basic, Lambert, Phong and Standard (PBR) material
- * models. No coloured lights: the PC only glows by its own LEDs.
+ * SpotLight with shadows aimed at the case, a warm PointLight in
+ * the pendant lamp of the room, light helpers, shadow map types
+ * and a switch between the Basic, Lambert, Phong and Standard
+ * (PBR) material models. No coloured lights: the PC only glows
+ * by its own LEDs.
  * Author:  Andrii Kolomiiets
- * Version: 3.0, 2026-12-01
+ * Version: 3.1, 2026-12-01
  */
 import { addMessages } from './i18n.js';
 import { ROOM, guiLabel } from './environment.js';
@@ -50,9 +51,11 @@ addMessages({
 
 const SPOT_POS = [1.5, ROOM.ceiling - 0.3, 3.2]; // ceiling spotlight, above the front of the desk
 const SPOT_AIM = [0, 0, 0.8];                    // centre of the case tray
-const BULB_POS = [2, ROOM.ceiling - 8, 12];      // room bulb, hangs in the middle of the room
+// pendant lamp in the middle of the room, on a short cord so the orbit camera passes under it
+const BULB_POS = [(ROOM.minX + ROOM.maxX) / 2, ROOM.ceiling - 3.6, (ROOM.minZ + ROOM.maxZ) / 2];
 const GLOW_ON = 0xfff0d2;                        // lamp glass, lit
 const GLOW_OFF = 0x5a554d;                       // lamp glass, dark
+const SHADE_GLOW = 0.45;                         // emissive share of the lamp shade while the bulb is on
 
 // in:  ctx – shared context from main.js (THREE, scene, renderer, gui, hemi, sun, on)
 export function initLighting(ctx) {
@@ -71,7 +74,7 @@ export function initLighting(ctx) {
   // ============================================================
   // Ambient light: lifts every surface evenly, no direction
   // ============================================================
-  const ambient = new THREE.AmbientLight(0xfff4e6, 0.45);
+  const ambient = new THREE.AmbientLight(0xfff4e6, 0.5);
   scene.add(ambient);
 
   // ============================================================
@@ -82,12 +85,12 @@ export function initLighting(ctx) {
   spotTarget.position.set(...SPOT_AIM);
   scene.add(spotTarget);
 
-  const spot = new THREE.SpotLight(0xffe6c4, 1100, 0, 0.3, 0.5, 2);
+  const spot = new THREE.SpotLight(0xffe6c4, 760, 0, 0.36, 0.5, 2);
   spot.position.set(...SPOT_POS);
   spot.target = spotTarget;
   spot.castShadow = true;
   spot.shadow.mapSize.set(2048, 2048);
-  spot.shadow.camera.near = 8;
+  spot.shadow.camera.near = 6;
   spot.shadow.camera.far = ROOM.ceiling - ROOM.floor + 4;
   spot.shadow.bias = -0.0004;
   scene.add(spot);
@@ -107,9 +110,10 @@ export function initLighting(ctx) {
   fixtures.add(downlight);
 
   // ============================================================
-  // Room bulb: warm PointLight on a cord from the ceiling
+  // Room bulb: warm PointLight in a pendant lamp (ceiling rose,
+  // cord, socket, bulb and a cone shade open at the bottom)
   // ============================================================
-  const bulb = new THREE.PointLight(0xffd9a8, 420, 0, 2);
+  const bulb = new THREE.PointLight(0xffd9a8, 360, 0, 2);
   bulb.position.set(...BULB_POS);
   scene.add(bulb);
   addHelper(new THREE.PointLightHelper(bulb, 0.8));
@@ -117,13 +121,25 @@ export function initLighting(ctx) {
   const bulbGlass = new THREE.MeshBasicMaterial({ color: GLOW_ON });
   const pendant = new THREE.Group();
   pendant.position.set(...BULB_POS);
-  const cordLength = ROOM.ceiling - BULB_POS[1] - 0.6;
+  const drop = ROOM.ceiling - BULB_POS[1]; // from the ceiling down to the bulb
+  const cordLength = drop - 0.6;
   const cord = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, cordLength, 8), new THREE.MeshStandardMaterial({ color: 0x2a2a2a, roughness: 0.8 }));
   cord.position.y = 0.6 + cordLength / 2;
+  const rose = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.55, 0.2, 24), metal);
+  rose.position.y = drop - 0.1;
   const socket = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.17, 0.35, 16), metal);
   socket.position.y = 0.42;
-  pendant.add(cord, socket, new THREE.Mesh(new THREE.SphereGeometry(0.32, 24, 16), bulbGlass));
+  const shadeMaterial = new THREE.MeshStandardMaterial({ color: 0xe9dfc8, emissive: 0xffe2b0, emissiveIntensity: SHADE_GLOW, roughness: 0.9, side: THREE.DoubleSide });
+  const shade = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 1.9, 1.5, 32, 1, true), shadeMaterial);
+  shade.position.y = 0.15;
+  pendant.add(cord, rose, socket, shade, new THREE.Mesh(new THREE.SphereGeometry(0.32, 24, 16), bulbGlass));
   fixtures.add(pendant);
+
+  // Lit or dark look of the pendant lamp. in: on – bool
+  function setBulbGlow(on) {
+    bulbGlass.color.setHex(on ? GLOW_ON : GLOW_OFF);
+    shadeMaterial.emissiveIntensity = on ? SHADE_GLOW : 0;
+  }
 
   // Every frame: refresh the helpers while they are shown
   ctx.on('update', () => helpers[0].visible && helpers.forEach(h => h.update()));
@@ -219,7 +235,7 @@ export function initLighting(ctx) {
   guiLabel(lights.add(spot, 'intensity', 0, 3000, 10), 'light.spotIntensity');
   guiLabel(lights.add(spot, 'angle', 0.1, 0.9, 0.01), 'light.spotAngle');
   guiLabel(lights.add(spot, 'penumbra', 0, 1, 0.01), 'light.spotPenumbra');
-  guiLabel(lights.add(bulb, 'intensity', 0, 2000, 10), 'light.bulb').onChange(v => bulbGlass.color.setHex(v ? GLOW_ON : GLOW_OFF));
+  guiLabel(lights.add(bulb, 'intensity', 0, 2000, 10), 'light.bulb').onChange(v => setBulbGlow(v > 0));
   guiLabel(lights.add({ on: false }, 'on'), 'light.helpers').onChange(on => helpers.forEach(h => (h.visible = on)));
   guiLabel(lights.add(shadows, 'type', Object.keys(SHADOW_TYPES)), 'light.shadowMap').onChange(applyShadowType);
   lights.close();
