@@ -4,12 +4,15 @@
  * (oscillators and filtered noise, no sound files): clicks, screws,
  * latches, cables, the POST beep and a quiet fan hum while the PC runs.
  * Author:  Andrii Kolomiiets
- * Version: 3.0, 2026-12-01
+ * Version: 3.3, 2026-12-01
  */
 
 const MASTER_GAIN = 0.5;       // overall volume, kept modest
 const HUM_GAIN = 0.55;         // fan noise before the master gain
 const MUTE_KEY = 'pcb-muted';  // localStorage key of the mute state
+const TWISTS = [650, 800, 950]; // Hz the noise band of each screwdriver twist starts at
+const TWIST_SLIDE = 1.25;       // a twist slides up to this multiple of its start
+const TWIST_GAP = 0.1;          // seconds from one twist to the next
 
 // in:  ctx – shared context from main.js
 // out: ctx.audio = { play(name), setMuted(b), muted }; also sets ctx.actions.setMuted
@@ -110,10 +113,16 @@ export function initAudio(ctx) {
       tone('triangle', 1900, 1780, 0, 0.16, 0.14);
       tone('triangle', 2950, 2840, 0.005, 0.11, 0.1);
     },
-    // Screwdriver: half a second of ratchet ticks over a low whirr
+    // Hand screwdriver: three soft twists, each a little higher, then the
+    // small tick of the screw seating (a third of a second, quieter than the rest)
     screw() {
-      tone('sawtooth', 85, 135, 0, 0.5, 0.07, 0.3);
-      for (let i = 0; i < 15; i++) noise('bandpass', 1900, 1500, 0.5 * (i / 15) ** 0.85, 0.016, 1);
+      TWISTS.forEach((hz, i) => noise('bandpass', hz, hz * TWIST_SLIDE, i * TWIST_GAP, 0.08, 0.7, 0.025));
+      noise('bandpass', 2600, 2000, 0.31, 0.012, 0.3);
+      tone('triangle', 2300, 2100, 0.31, 0.04, 0.06);
+    },
+    // A screw comes out: the same twists the other way round, each a little lower, no tick
+    unscrew() {
+      TWISTS.toReversed().forEach((hz, i) => noise('bandpass', hz * TWIST_SLIDE, hz, i * TWIST_GAP, 0.08, 0.7, 0.025));
     },
     // Thermal paste: soft squish
     paste() {

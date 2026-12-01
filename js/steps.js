@@ -2,11 +2,12 @@
  * PC Builder 3D – steps.js
  * Manual assembly steps, each one a click with an animation and a
  * sound: the screwdriver and the thermal paste are picked up from the
- * desk and used on the marked spots; CPU socket lever, power cables
+ * desk and used on the marked spots (screws go in and come out again,
+ * a screwed part stays in the case); CPU socket lever, power cables
  * drawn as CatmullRomCurve3 tubes, the mains plug, the PSU rocker
  * switch, and the power strip with its lead to the wall outlet.
  * Author:  Andrii Kolomiiets
- * Version: 3.1, 2026-12-01
+ * Version: 3.3, 2026-12-01
  */
 import * as THREE from 'three';
 import { addMessages, t } from './i18n.js';
@@ -17,6 +18,12 @@ import { loadTools, makeCable, makePaste, makePlug, makePowerStrip, makeScrew, m
 addMessages({
   en: {
     'step.screwIn': 'Screw in',
+    'step.screwOut': 'Unscrew',
+    'step.screwed.board': 'The motherboard is screwed in. Take the screws out with the screwdriver first.',
+    'step.screwed.cooler': 'The cooler is screwed on. Take the screws out with the screwdriver first.',
+    'step.screwed.ssd': 'The SSD is screwed in. Take the screw out with the screwdriver first.',
+    'step.screwed.gpu': 'The graphics card is screwed in. Take the screws out with the screwdriver first.',
+    'step.screwed.psu': 'The power supply is screwed in. Take the screws out with the screwdriver first.',
     'step.tool.screwdriver': 'Screwdriver',
     'step.tool.paste': 'Thermal paste',
     'step.toolPick': '{name} · click to pick up',
@@ -47,6 +54,12 @@ addMessages({
   },
   sk: {
     'step.screwIn': 'Zaskrutkovať',
+    'step.screwOut': 'Vyskrutkovať',
+    'step.screwed.board': 'Základná doska je priskrutkovaná. Najprv vyskrutkujte skrutky skrutkovačom.',
+    'step.screwed.cooler': 'Chladič je priskrutkovaný. Najprv vyskrutkujte skrutky skrutkovačom.',
+    'step.screwed.ssd': 'SSD disk je priskrutkovaný. Najprv vyskrutkujte skrutku skrutkovačom.',
+    'step.screwed.gpu': 'Grafická karta je priskrutkovaná. Najprv vyskrutkujte skrutky skrutkovačom.',
+    'step.screwed.psu': 'Zdroj je priskrutkovaný. Najprv vyskrutkujte skrutky skrutkovačom.',
     'step.tool.screwdriver': 'Skrutkovač',
     'step.tool.paste': 'Teplovodivá pasta',
     'step.toolPick': '{name} · kliknutím vezmete do ruky',
@@ -100,7 +113,8 @@ const CARRY_Y = 1.6;      // height of the plane a carried plug moves in
 const REACH = 5.5;        // how far a plug can be pulled from its source
 const LEAD = 0.18;        // straight bit of cable at a port and behind a plug
 const SCREW_START = 0.1;  // a new screw starts this far above its seat
-const SCREW_TURNS = 3;
+const SCREW_TURNS = 2;
+const SCREW_TIME = 0.34;  // seconds a screw turns in or out: as long as its sound in audio.js
 const CORD_COLOR = 0x1d1f23; // mains leads
 // Loose PSU plugs, in the PSU's coordinates: spot where the plug lies and the
 // first two way-points of its cable (down to the tray, round the PSU's corner)
@@ -192,7 +206,8 @@ function dispose(obj) {
 // in: ctx – shared context from main.js
 export function initSteps(ctx) {
   const { scene, slotById } = ctx;
-  const owned = new Map();  // id of every slot with a part in place -> { box: Box3 of the bare part, items: [{ remove() }] its markers and clickables }
+  const owned = new Map();  // id of every slot with a part in place -> { box: Box3 of the bare part, items: [{ remove() }] its markers
+                            // and clickables, screws: holes with a screw in them or the screwdriver on its way to them }
   const extras = new Set(); // screws and paste blobs added to part meshes
 
   // Slot with a part in place, or null
@@ -419,7 +434,7 @@ export function initSteps(ctx) {
 
   // Ends tool mode (Esc, click on a table top, other tool, power on, reset).
   // The mode is idle again at once; the tool flies to its place, after the
-  // screws it still has to drive.
+  // screws it still has to turn.
   function putBack() {
     if (!inHand) return;
     const tool = inHand;
@@ -469,8 +484,13 @@ export function initSteps(ctx) {
   }
 
   // ============================================================
-  // Screws
+  // Screws: every hole of a placed part shows a marker ring until
+  // the screwdriver drives a screw into it. A click on that screw
+  // with the screwdriver takes it out again and the ring is back.
+  // A part with a screw in it stays in the case (remove guard).
   // ============================================================
+  const gripMat = new THREE.MeshBasicMaterial({ visible: false }); // not drawn, the raycaster still hits it
+
   // Puts a marker on every screw hole of a part that has just been placed
   // in:  slot
   function addScrews(slot) {
@@ -478,32 +498,66 @@ export function initSteps(ctx) {
     if (!holes) return;
     slot.flags.screws = 0;
     slot.flags.screwsNeeded = holes.length;
-    for (const hole of holes) {
-      const mark = addMark(slot.mesh, hole, UP, 'tool', {
-        modes: TOOL_MODES,
-        tooltip: () => t('step.screwIn'),
-        onClick: () => {
-          if (!ready('screwdriver')) return;
-          mark.remove();
-          driveScrew(slot, hole);
-        },
-      });
-      own(slot.id, mark);
+    for (const pos of holes) {
+      const hole = { pos, screw: null, click: null };
+      own(slot.id, { remove: () => hole.click?.remove() });
+      openHole(slot, hole);
     }
   }
 
-  // The screwdriver dips to the hole, a screw appears above it and turns down into it
-  // in:  slot, hole – Vector3 in the part's coordinates (all holes face up)
-  function driveScrew(slot, hole) {
+  // Marker ring on a free hole: a click with the screwdriver drives a screw in
+  // in:  slot, hole – { pos: Vector3 in the part's coordinates (all holes face up), screw: the screw
+  //      sitting in it or null, click: { remove() } of what is clicked there now, null while the screwdriver works }
+  function openHole(slot, hole) {
+    hole.click = addMark(slot.mesh, hole.pos, UP, 'tool', {
+      modes: TOOL_MODES,
+      tooltip: () => t('step.screwIn'),
+      onClick: () => ready('screwdriver') && turnScrew(slot, hole),
+    });
+  }
+
+  // Invisible disc over a driven screw, as wide as a marker ring: with a tool in
+  // the hand a click on it takes the screw out. A bare hand clicks through it to
+  // the part, and the remove guard says what holds the part.
+  // in:  slot, hole
+  function gripScrew(slot, hole) {
+    const grip = new THREE.Mesh(markGeo, gripMat);
+    grip.position.copy(hole.pos).setY(hole.pos.y + hole.screw.userData.head + MARK_LIFT);
+    grip.quaternion.setFromUnitVectors(FRONT, UP);
+    slot.mesh.add(grip);
+    const click = ctx.clickables.add({
+      object: grip,
+      modes: ['tool'],
+      tooltip: () => t('step.screwOut'),
+      onClick: () => ready('screwdriver') && turnScrew(slot, hole),
+    });
+    hole.click = {
+      remove() {
+        grip.removeFromParent();
+        click.remove();
+      },
+    };
+  }
+
+  // The screwdriver dips to a hole and turns a screw: a new one appears above a
+  // free hole and goes down into it, the one sitting there comes up and is gone
+  // in:  slot, hole
+  function turnScrew(slot, hole) {
     const visit = owned.get(slot.id);
+    const out = !!hole.screw;
+    hole.click.remove();
+    hole.click = null;
+    if (!out) visit.screws++;
     useTool(tools.screwdriver, async tool => {
       if (owned.get(slot.id) !== visit) return; // the part was taken out meanwhile
-      const screw = makeScrew();
+      const screw = hole.screw ?? makeScrew();
       const head = V(0, localBox(screw).max.y, 0);
-      const seat = hole.y + screw.userData.head - head.y; // the shaft sinks in, the head rests on the surface
-      screw.position.copy(hole).setY(seat + SCREW_START);
-      slot.mesh.add(screw);
-      extras.add(screw);
+      const seat = hole.pos.y + screw.userData.head - head.y; // the shaft sinks in, the head rests on the surface
+      if (!out) {
+        screw.position.copy(hole.pos).setY(seat + SCREW_START);
+        slot.mesh.add(screw);
+        extras.add(screw);
+      }
 
       // keeps the screwdriver's tip on the turning screw head
       const hold = () => {
@@ -514,14 +568,26 @@ export function initSteps(ctx) {
       };
       screw.updateWorldMatrix(true, false);
       await flyTool(tool, head.clone().applyMatrix4(screw.matrixWorld), UPRIGHT);
-      ctx.audio?.play('screw');
-      await animate(0.6, k => {
-        screw.position.y = seat + SCREW_START * (1 - k);
-        screw.rotation.y = -k * SCREW_TURNS * Math.PI * 2;
+      ctx.audio?.play(out ? 'unscrew' : 'screw');
+      await animate(SCREW_TIME, k => {
+        const depth = out ? 1 - k : k; // 0: above the hole, 1: seated
+        screw.position.y = seat + SCREW_START * (1 - depth);
+        screw.rotation.y = -depth * SCREW_TURNS * Math.PI * 2;
         hold();
       });
       if (owned.get(slot.id) !== visit) return;
-      slot.flags.screws++;
+      if (out) {
+        extras.delete(screw);
+        dispose(screw);
+        hole.screw = null;
+        visit.screws--;
+        slot.flags.screws--;
+        openHole(slot, hole);
+      } else {
+        hole.screw = screw;
+        slot.flags.screws++;
+        gripScrew(slot, hole);
+      }
       ctx.emit('buildChanged');
     });
   }
@@ -1021,10 +1087,11 @@ export function initSteps(ctx) {
     return null;
   });
   ctx.guards.remove.push(slot => (slot.type === 'cpu' && slot.flags.locked ? 'step.unlockFirst' : null));
+  ctx.guards.remove.push(slot => (owned.get(slot.id)?.screws ? `step.screwed.${slot.type}` : null));
 
   ctx.on('installed', slot => {
     const { mesh, flags, id } = slot;
-    owned.set(id, { box: localBox(mesh), items: [] });
+    owned.set(id, { box: localBox(mesh), items: [], screws: 0 });
     addScrews(slot);
     if (slot.type === 'board' && mesh.userData.lever) addLever(slot);
     if (slot.type === 'gpu') reroute();
