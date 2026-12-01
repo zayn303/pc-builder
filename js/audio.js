@@ -4,7 +4,7 @@
  * (oscillators and filtered noise, no sound files): clicks, screws,
  * latches, cables, the POST beep and a quiet fan hum while the PC runs.
  * Author:  Andrii Kolomiiets
- * Version: 3.3, 2026-12-01
+ * Version: 3.4, 2026-12-01
  */
 
 const MASTER_GAIN = 0.5;       // overall volume, kept modest
@@ -134,18 +134,18 @@ export function initAudio(ctx) {
       tone('sine', 125, 42, 0, 0.22, 0.85);
       noise('lowpass', 520, 120, 0, 0.09, 0.9);
     },
-    // Part taken into the hand: rising blip
+    // Part taken into the hand: soft rising blip
     pickup() {
-      tone('triangle', 420, 760, 0, 0.09, 0.28);
+      tone('sine', 340, 520, 0, 0.09, 0.2);
     },
-    // Part put down: falling blip and a small knock
+    // Part put down: soft low knock
     drop() {
-      tone('triangle', 560, 300, 0, 0.09, 0.26);
-      tone('sine', 150, 70, 0.05, 0.13, 0.5);
+      tone('sine', 140, 70, 0, 0.13, 0.36);
+      noise('lowpass', 700, 300, 0, 0.045, 0.4);
     },
-    // Part flies through the air
+    // Part flies through the air: short, quiet swish of low air
     whoosh() {
-      noise('bandpass', 350, 1900, 0, 0.45, 0.9, 0.2);
+      noise('lowpass', 400, 700, 0, 0.3, 0.3, 0.11);
     },
     // Power connector seats: plastic snap
     cable() {
