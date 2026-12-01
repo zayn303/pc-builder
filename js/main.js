@@ -3,12 +3,17 @@
  * Scene setup, drag and drop of parts, cables, build check,
  * power-on and the HTML user interface.
  * Author:  Andrii Kolomiiets
- * Version: 1.0, 2026-12-01
+ * Version: 2.0, 2026-12-01
  */
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { BOARD, CATEGORIES, CATALOG, STEPS, checkBuild } from './parts.js';
+import { GUI } from 'three/addons/libs/lil-gui.module.min.js';
 import { makeBoard, makeCase, makeDesk, makeMonitor, makePart, makeCable } from './models.js';
+import { initEnvironment } from './environment.js';
+import { initLighting } from './lighting.js';
+import { initInteraction } from './interaction.js';
+import { initViews } from './views.js';
 
 // ============================================================
 // Scene, camera, lights
@@ -17,7 +22,7 @@ const viewport = document.getElementById('viewport');
 const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.shadowMap.type = THREE.PCFShadowMap;
 viewport.appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
@@ -34,7 +39,8 @@ controls.maxDistance = 14;
 controls.maxPolarAngle = Math.PI * 0.47;
 controls.update();
 
-scene.add(new THREE.HemisphereLight(0xdde6ff, 0x2a2018, 1.1));
+const hemi = new THREE.HemisphereLight(0xdde6ff, 0x2a2018, 1.1);
+scene.add(hemi);
 const sun = new THREE.DirectionalLight(0xffffff, 2.4);
 sun.position.set(4, 9, 5);
 sun.castShadow = true;
@@ -112,7 +118,7 @@ function installPart(part, slot, mesh) {
   slot.part = part;
   slot.mesh = mesh;
   mesh.userData.slotId = slot.id;
-  animateTo(mesh, slot.pos);
+  ctx.animateInstall(mesh, slot.pos);
   setStatus(`${part.name} installed into ${slot.label}.`, 'ok');
   onBuildChanged();
 }
@@ -159,6 +165,7 @@ function onBuildChanged() {
   renderParts();
   renderStep();
   resultsEl.replaceChildren(heading('Check'), note('Run the check to see what is missing or wrong.'));
+  emit('buildChanged');
 }
 
 // ============================================================
@@ -171,7 +178,7 @@ let drag = null; // { part, mesh, target }
 
 // Aims the raycaster at the pointer; false when the pointer is outside the 3D view
 function setPointer(event) {
-  const rect = renderer.domElement.getBoundingClientRect();
+  const rect = ctx.mainViewRect();
   const { clientX: x, clientY: y } = event;
   if (x < rect.left || x > rect.right || y < rect.top || y > rect.bottom) return false;
   pointer.set(((x - rect.left) / rect.width) * 2 - 1, -((y - rect.top) / rect.height) * 2 + 1);
@@ -340,7 +347,8 @@ function updateCables() {
 // ============================================================
 let fx = { spin: [], leds: [] };
 let debugBlinkUntil = 0;
-const clock = new THREE.Clock();
+const timer = new THREE.Timer();
+timer.connect(document);
 
 function clearHighlights() {
   for (const h of [...highlightGroup.children]) {
@@ -380,6 +388,7 @@ function setPower(on) {
     fx = { spin: [], leds: [] };
     monitor.draw(['No signal'], { fg: '#5c6370', center: true });
   }
+  emit('power', on);
 }
 
 function pressPower() {
@@ -389,7 +398,7 @@ function pressPower() {
   }
   const result = runCheck();
   if (!result.passed) {
-    debugBlinkUntil = clock.elapsedTime + 2.5;
+    debugBlinkUntil = timer.getElapsed() + 2.5;
     return setStatus('The PC does not start. Fix the problems in the check list.', 'error');
   }
   setPower(true);
@@ -529,9 +538,10 @@ function resize() {
 }
 new ResizeObserver(resize).observe(viewport);
 
-renderer.setAnimationLoop(() => {
-  const dt = Math.min(clock.getDelta(), 0.05);
-  const time = clock.elapsedTime;
+renderer.setAnimationLoop(timestamp => {
+  timer.update(timestamp);
+  const dt = Math.min(timer.getDelta(), 0.05);
+  const time = timer.getElapsed();
 
   for (let i = tweens.length - 1; i >= 0; i--) {
     const tw = tweens[i];
@@ -547,9 +557,45 @@ renderer.setAnimationLoop(() => {
   const blinking = time < debugBlinkUntil && Math.floor(time * 4) % 2 === 0;
   board.userData.debugLed.emissive.setHex(blinking ? 0xff2020 : 0x000000);
 
+  emit('update', dt, time);
   controls.update();
-  renderer.render(scene, camera);
+  ctx.render();
 });
+
+// ============================================================
+// Feature modules (course topics), each in its own file.
+// They get the shared context below, add their own lil-gui
+// folder and subscribe to events with ctx.on(name, fn):
+//   'update'(dt, time)  every frame
+//   'power'(on)         PC turned on / off
+//   'buildChanged'()    a part was installed or removed
+// They may replace the overridable hooks of ctx.
+// ============================================================
+const listeners = {};
+function emit(name, ...args) {
+  (listeners[name] ?? []).forEach(fn => fn(...args));
+}
+
+const gui = new GUI({ title: 'Scene settings' });
+gui.close();
+
+const ctx = {
+  THREE, scene, camera, renderer, controls, viewport, gui,
+  board, monitor, slots, slotById, BOARD_Y,
+  hemi, sun, fill,
+  isPowered: () => powered,
+  setStatus,
+  on: (name, fn) => (listeners[name] ??= []).push(fn),
+  // overridable hooks
+  render: () => renderer.render(scene, camera),
+  mainViewRect: () => renderer.domElement.getBoundingClientRect(),
+  animateInstall: (mesh, to) => animateTo(mesh, to),
+};
+
+initEnvironment(ctx);
+initLighting(ctx);
+initInteraction(ctx);
+initViews(ctx);
 
 resize();
 onBuildChanged();
