@@ -19,20 +19,22 @@ Three.js 0.186.1, Vite 8. Needs WebGL 2. English and Slovak.
 
 1. **Start menu**: pick one of 5 levels. Each has a budget and shows your best grade and the best grade possible
    for that budget.
-2. **Shop**: click the tablet on the white table. Filter the parts, put them into the cart and order. Parts that
-   do not fit (laptop memory, wrong socket, wrong plug) can be bought, but will not go in.
+2. **Shop**: click the tablet on the white table. Filter and sort the parts (by price too), put them into the
+   cart and order. Parts that do not fit (laptop memory, wrong socket, wrong plug) can be bought, but will not
+   go in.
 3. Click the delivery box to unpack it. Click a part to pick it up, click a green slot to put it in (Esc puts it
    back). A red slot means the part does not fit.
 4. Pick up the **screwdriver** or the **thermal paste** from the desk and click the glowing rings: board screws,
-   paste, cooler, SSD, GPU and PSU screws. The CPU socket lever is clicked by hand.
+   paste, cooler, SSD, GPU and PSU screws. The CPU socket lever is clicked by hand. A screwed part stays in the
+   case until its screws are taken out again with the screwdriver.
 5. Click a cable plug and then the glowing port: 24-pin, CPU 8-pin, GPU power, mains cable. Flip the switch on
    the power supply.
 6. Press the **power button** on the case. A PC with a fault does not start and lists what is wrong. A working
-   PC boots and is graded (0–100, letter grade).
+   PC boots, the monitor shows its system information, and the build is graded (0–100, letter grade).
 
 The gear in the top right corner holds language, sound, scene settings, tasks, About, **Restart level** and
-**Give up**. The controls legend and the inspection camera can be hidden; they come back from the chips in the
-bottom left corner.
+**Give up**. The task list, the controls legend and the inspection camera can be hidden; they come back from
+the chips in the bottom left corner.
 
 Camera: left drag rotates, right drag pans, wheel zooms, W A S D or a drag with the wheel held moves the view.
 `C` switches to the free camera (hold the right mouse button to look, W A S D fly, Q / E down / up).
@@ -46,6 +48,7 @@ Camera: left drag rotates, right drag pans, wheel zooms, W A S D or a drag with 
 | `js/levels.js` | the 5 levels and the search for the best possible build of a budget | |
 | `js/models.js` | procedural models and canvas textures of desk, case, parts, tablet, wall outlet; OBJ/MTL tools | geometries, parent-child, CanvasTexture, OBJLoader + MTLLoader |
 | `js/thumbs.js` | part pictures for the shop, rendered off screen | second renderer, render to image |
+| `js/screen.js` | what the monitor shows: no signal, POST, start-up screen, system information with FPS and grade | CanvasTexture, 2D canvas |
 | `js/steps.js` | manual steps: tools, screws, socket lever, paste, cables, PSU switch, wall outlet | parent-child pivots, CatmullRomCurve3, TubeGeometry, ShaderMaterial |
 | `js/interaction.js` | hover glow, curved flight of parts | L07 raycasting, L09 curves |
 | `js/lighting.js` | ceiling spotlight, pendant bulb, material model and shadow map switch | L08 lights and materials, L10 shadows |

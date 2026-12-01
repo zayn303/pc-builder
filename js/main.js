@@ -40,6 +40,7 @@ addMessages({
     'core.tip.box': 'Delivery box · click to unpack',
     'core.tip.table': '{name} · click to pick up',
     'core.tip.installed': '{name} · click to take out',
+    'core.tip.screwed': '{name} · screwed in',
     'core.hint.carry': 'Click a green slot to install the part (red: it does not fit there) · click the side table to put it down · Esc puts it back',
     'core.hint.done': 'The PC is running. Well done!',
     'core.toast.powerOffFirst': 'Turn the PC off before changing parts.',
@@ -86,6 +87,7 @@ addMessages({
     'core.tip.box': 'Balík · kliknutím ho rozbalíte',
     'core.tip.table': '{name} · kliknutím zdvihnete',
     'core.tip.installed': '{name} · kliknutím vyberiete',
+    'core.tip.screwed': '{name} · priskrutkované',
     'core.hint.carry': 'Kliknutím na zelený slot diel vložíte (červený: diel tam nepasuje) · kliknutím na bočný stolík ho odložíte · Esc ho vráti späť',
     'core.hint.done': 'Počítač beží. Výborne!',
     'core.toast.powerOffFirst': 'Pred výmenou dielov počítač vypnite.',
@@ -555,7 +557,7 @@ function addMesh(item, at, pose) {
   item.mesh = mesh;
   item.clickable = clickables.add({
     object: mesh,
-    tooltip: () => t(item.slot ? 'core.tip.installed' : 'core.tip.table', { name: fullName(item.part) }),
+    tooltip: () => t(!item.slot ? 'core.tip.table' : item.slot.flags.screws > 0 ? 'core.tip.screwed' : 'core.tip.installed', { name: fullName(item.part) }),
     onClick: () => (item.slot ? takeOut(item.slot) : pickUp(item)),
   });
 }
@@ -845,7 +847,7 @@ function takeOut(slot) {
 // ============================================================
 // Check, power, grade, reset
 // ============================================================
-const GRADE_DELAY = 2.5;  // seconds from power-on to the grade window
+const GRADE_DELAY = 5;    // seconds from power-on to the grade window: the monitor's start-up sequence is seen first
 const BLINK_TIME = 2.5;   // seconds the LEDs blink after a failed start
 const DEBUG_BLINKS = 4;   // half-periods per second of the board's red debug LED
 const POWER_BLINKS = 1.6; // ... and of the slower LED ring of the power button

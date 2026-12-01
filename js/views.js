@@ -95,7 +95,7 @@ export function initViews(ctx) {
   hideBtn.addEventListener('click', () => setInset(false));
   bar.append(hideBtn, title);
   inset.append(bar, view);
-  ctx.ui.insetHost.append(inset); // ui.js keeps a place for it in the bottom-left column, under the legend
+  ctx.ui.insetHost.append(inset); // ui.js keeps a place for it in the left column, under the legend
 
   let overInset = false;
   window.addEventListener('pointermove', e => (overInset = inset.contains(e.target)), true);
