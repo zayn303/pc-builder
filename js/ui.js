@@ -2,18 +2,21 @@
  * PC Builder 3D – ui.js
  * The whole HTML interface, floating over the full-window 3D view:
  * start menu with the levels, gear menu (top right), budget line, draggable
- * windows (shop, tasks, check, grade), toasts, objective hint, the
- * bottom-left column (controls legend, place of the inspection inset, chips
+ * windows (shop, check, grade), toasts, objective hint, the left column of
+ * docked panels (tasks, controls legend, place of the inspection inset, chips
  * that reopen hidden panels), tooltip, the About and the confirm dialog.
  * Author:  Andrii Kolomiiets
- * Version: 3.1, 2026-12-01
+ * Version: 3.3, 2026-12-01
  */
 import { addMessages, t, getLang, setLang, onLangChange } from './i18n.js';
 import { CATEGORIES, CATALOG, FILTERS, matchesFilter, partSpec, checkBuild } from './parts.js';
 import { LEVELS, bestScore } from './levels.js';
 
 // ============================================================
-// Texts. "[...]" in a controls line is drawn as a key cap.
+// Texts. "[...]" in a controls line is drawn as a key cap. In a legend line
+// (ui.keys.*) it can also name a picture: [lmb], [rmb], [wheel] – the mouse
+// with that button lit, "+drag" / "+scroll" adds the movement – and [wasd];
+// " · " splits a legend line into groups that stay in one piece.
 // ============================================================
 addMessages({
   en: {
@@ -38,12 +41,17 @@ addMessages({
     'ui.chips': 'Hidden panels',
     'ui.chip.open': 'Open',
     'ui.chip.show': 'Open: {name}',
-    'ui.chip.inset': 'Inspection camera',
-    'ui.chip.legend': 'Controls',
+    'ui.inset.title': 'Inspection camera',
+    'ui.legend.title': 'Controls',
     'ui.shop.title': 'Parts shop',
     'ui.shop.owned': 'Owned {n}×',
     'ui.shop.add': 'Add {name} to the cart',
     'ui.shop.less': 'Take one {name} out of the cart',
+    'ui.shop.price': 'Price',
+    'ui.shop.sort.asc': 'Low to high',
+    'ui.shop.sort.desc': 'High to low',
+    'ui.shop.min': 'from',
+    'ui.shop.max': 'to',
     'ui.shop.clear': 'Clear filters',
     'ui.shop.shown': '{n} of {all}',
     'ui.shop.noMatch': 'No part matches these filters.',
@@ -55,6 +63,7 @@ addMessages({
     'ui.shop.order': 'Order',
     'ui.shop.ordered': 'Order for {sum} placed. The delivery box arrives on the side table.',
     'ui.tasks.title': 'Tasks',
+    'ui.tasks.hide': 'Hide the tasks',
     'ui.tasks.progress': '{done} of {all} done',
     'ui.tasks.allDone': 'All tasks done',
     'ui.check.title': 'Build check',
@@ -94,23 +103,27 @@ addMessages({
     'ui.about.c.fly': '[C] switches to the free camera: [W A S D] fly, [Q] [E] go down / up, hold the [Right mouse button] to look around',
     'ui.about.c.esc': '[Esc] puts back what you hold or closes the top window; windows move by their title bar',
     'ui.about.c.panels': 'The gear in the top right corner: language, sound, scene settings (lights, materials, shadows, cameras, fog), tasks, restarting the level and giving up. [H] hides the controls; hidden panels come back from the bottom left corner',
-    'ui.keys.title': 'Controls',
     'ui.keys.hide': 'Hide the controls (H)',
-    'ui.keys.idle': '[Click] a part, a tool or a cable to pick it up',
-    'ui.keys.running': 'The PC is on: [Click] its power button to turn it off',
-    'ui.keys.carry': '[Click] a green slot to put the part in',
-    'ui.keys.carryEsc': '[Esc] puts it back on the table',
-    'ui.keys.screwdriver': '[Click] a screw to tighten it',
-    'ui.keys.paste': '[Click] the processor to put the paste on',
-    'ui.keys.toolEsc': '[Esc] puts the tool back',
-    'ui.keys.cable': '[Click] the glowing socket to plug the cable in',
-    'ui.keys.cableEsc': '[Esc] drops the cable',
-    'ui.keys.move': '[W A S D] or hold the [Wheel]: move the view',
-    'ui.keys.orbit': '[Drag] rotate · [Right drag] pan · [Wheel] zoom',
-    'ui.keys.fly': '[W A S D] or hold the [Wheel]: fly · [Q] [E] down / up',
-    'ui.keys.look': '[Right drag] look around',
-    'ui.keys.toFree': '[C] free camera',
-    'ui.keys.toOrbit': '[C] back to the orbit camera',
+    'ui.keys.idle': '[lmb] Pick up a part, a tool or a cable',
+    'ui.keys.running': '[lmb] The power button turns the PC off',
+    'ui.keys.carry': '[lmb] Put the part into a green slot',
+    'ui.keys.carryEsc': '[Esc] Put it back on the table',
+    'ui.keys.screwdriver': '[lmb] Tighten a screw',
+    'ui.keys.paste': '[lmb] Put the paste on the processor',
+    'ui.keys.toolEsc': '[Esc] Put the tool back',
+    'ui.keys.cable': '[lmb] Plug the cable into the glowing socket',
+    'ui.keys.cableEsc': '[Esc] Drop the cable',
+    'ui.keys.move': '[wasd] or [wheel+drag] Move the view',
+    'ui.keys.orbit': '[lmb+drag] Rotate · [rmb+drag] Pan · [wheel+scroll] Zoom',
+    'ui.keys.fly': '[wasd] or [wheel+drag] Fly · [Q] [E] Down / up',
+    'ui.keys.look': '[rmb+drag] Look around',
+    'ui.keys.toFree': '[C] Free camera',
+    'ui.keys.toOrbit': '[C] Back to the orbit camera',
+    'ui.pic.lmb': 'Click',
+    'ui.pic.lmb+drag': 'Drag',
+    'ui.pic.rmb+drag': 'Right drag',
+    'ui.pic.wheel+scroll': 'Wheel',
+    'ui.pic.wheel+drag': 'Drag with the wheel held',
   },
   sk: {
     'ui.close': 'Zavrieť',
@@ -133,12 +146,17 @@ addMessages({
     'ui.chips': 'Skryté panely',
     'ui.chip.open': 'Otvoriť',
     'ui.chip.show': 'Otvoriť: {name}',
-    'ui.chip.inset': 'Inšpekčná kamera',
-    'ui.chip.legend': 'Ovládanie',
+    'ui.inset.title': 'Inšpekčná kamera',
+    'ui.legend.title': 'Ovládanie',
     'ui.shop.title': 'Obchod s dielmi',
     'ui.shop.owned': 'Kúpené {n}×',
     'ui.shop.add': 'Pridať {name} do košíka',
     'ui.shop.less': 'Odobrať jeden kus {name} z košíka',
+    'ui.shop.price': 'Cena',
+    'ui.shop.sort.asc': 'Od najnižšej',
+    'ui.shop.sort.desc': 'Od najvyššej',
+    'ui.shop.min': 'od',
+    'ui.shop.max': 'do',
     'ui.shop.clear': 'Zrušiť filtre',
     'ui.shop.shown': '{n} z {all}',
     'ui.shop.noMatch': 'Týmto filtrom nevyhovuje žiadny diel.',
@@ -150,6 +168,7 @@ addMessages({
     'ui.shop.order': 'Objednať',
     'ui.shop.ordered': 'Objednávka za {sum} je odoslaná. Balík príde na bočný stolík.',
     'ui.tasks.title': 'Úlohy',
+    'ui.tasks.hide': 'Skryť úlohy',
     'ui.tasks.progress': 'Hotovo {done} z {all}',
     'ui.tasks.allDone': 'Všetky úlohy sú hotové',
     'ui.check.title': 'Kontrola zostavy',
@@ -186,23 +205,27 @@ addMessages({
     'ui.about.c.fly': '[C] prepína na voľnú kameru: [W A S D] let, [Q] [E] dole / hore, podržaním [Pravého tlačidla myši] sa rozhliadate',
     'ui.about.c.esc': '[Esc] vráti to, čo držíte, alebo zavrie vrchné okno; okná sa presúvajú za záhlavie',
     'ui.about.c.panels': 'Ozubené koliesko vpravo hore: jazyk, zvuk, nastavenia scény (svetlá, materiály, tiene, kamery, hmla), úlohy, reštart úrovne a vzdanie sa. [H] skryje ovládanie; skryté panely sa vrátia kliknutím vľavo dole',
-    'ui.keys.title': 'Ovládanie',
     'ui.keys.hide': 'Skryť ovládanie (H)',
-    'ui.keys.idle': '[Klik] na diel, nástroj alebo kábel ho zdvihne',
-    'ui.keys.running': 'Počítač beží: [Klik] na jeho tlačidlo napájania ho vypne',
-    'ui.keys.carry': '[Klik] na zelený slot vloží diel',
-    'ui.keys.carryEsc': '[Esc] ho vráti na stôl',
-    'ui.keys.screwdriver': '[Klik] na skrutku ju dotiahne',
-    'ui.keys.paste': '[Klik] na procesor nanesie pastu',
-    'ui.keys.toolEsc': '[Esc] vráti nástroj späť',
-    'ui.keys.cable': '[Klik] na svietiaci konektor zapojí kábel',
-    'ui.keys.cableEsc': '[Esc] pustí kábel',
-    'ui.keys.move': '[W A S D] alebo držané [Koliesko]: posun pohľadu',
-    'ui.keys.orbit': '[Ťahanie] otáčanie · [Ťahanie pravým] posun · [Koliesko] priblíženie',
-    'ui.keys.fly': '[W A S D] alebo držané [Koliesko]: let · [Q] [E] dole / hore',
-    'ui.keys.look': '[Ťahanie pravým] rozhliadanie',
-    'ui.keys.toFree': '[C] voľná kamera',
-    'ui.keys.toOrbit': '[C] späť na orbitálnu kameru',
+    'ui.keys.idle': '[lmb] Zdvihnúť diel, nástroj alebo kábel',
+    'ui.keys.running': '[lmb] Tlačidlo napájania počítač vypne',
+    'ui.keys.carry': '[lmb] Vložiť diel do zeleného slotu',
+    'ui.keys.carryEsc': '[Esc] Vrátiť ho na stôl',
+    'ui.keys.screwdriver': '[lmb] Dotiahnuť skrutku',
+    'ui.keys.paste': '[lmb] Naniesť pastu na procesor',
+    'ui.keys.toolEsc': '[Esc] Vrátiť nástroj späť',
+    'ui.keys.cable': '[lmb] Zapojiť kábel do svietiaceho konektora',
+    'ui.keys.cableEsc': '[Esc] Pustiť kábel',
+    'ui.keys.move': '[wasd] alebo [wheel+drag] Posun pohľadu',
+    'ui.keys.orbit': '[lmb+drag] Otáčanie · [rmb+drag] Posun · [wheel+scroll] Priblíženie',
+    'ui.keys.fly': '[wasd] alebo [wheel+drag] Let · [Q] [E] Dole / hore',
+    'ui.keys.look': '[rmb+drag] Rozhliadanie',
+    'ui.keys.toFree': '[C] Voľná kamera',
+    'ui.keys.toOrbit': '[C] Späť na orbitálnu kameru',
+    'ui.pic.lmb': 'Kliknutie',
+    'ui.pic.lmb+drag': 'Ťahanie',
+    'ui.pic.rmb+drag': 'Ťahanie pravým tlačidlom',
+    'ui.pic.wheel+scroll': 'Koliesko',
+    'ui.pic.wheel+drag': 'Ťahanie s držaným kolieskom',
   },
 });
 
@@ -233,8 +256,22 @@ const ICONS = {
   tick: '<path d="M5.5 12.5l4.2 4.2 8.8-9.4"/>',
   plus: '<path d="M12 6v12M6 12h12"/>',
   minus: '<path d="M6 12h12"/>',
+  asc: '<path d="M12 19V5M6 11l6-6 6 6"/>',
+  desc: '<path d="M12 5v14M6 13l6 6 6-6"/>',
 };
 ICONS.info = ICONS.about;
+
+// Pictures of the controls legend. Mouse (16 × 22): what is drawn inside the body, the used button or wheel has class "on";
+// movement (10 × 22): arrows drawn next to the mouse
+const MOUSE = {
+  lmb: '<path class="on" d="M8 1.5A6.5 6.5 0 0 0 1.5 8v1H8z"/><path d="M8 1.5V9M1.5 9h13"/>',
+  rmb: '<path class="on" d="M8 1.5A6.5 6.5 0 0 1 14.5 8v1H8z"/><path d="M8 1.5V9M1.5 9h13"/>',
+  wheel: '<rect class="on" x="6.4" y="4" width="3.2" height="6.5" rx="1.6"/>',
+};
+const MOTION = {
+  drag: '<path d="M1 11h8M1 11l2.5-2.5M1 11l2.5 2.5M9 11 6.5 8.5M9 11l-2.5 2.5"/>',
+  scroll: '<path d="M5 6v10M5 6 2.5 8.5M5 6l2.5 2.5M5 16l-2.5-2.5M5 16l2.5-2.5"/>',
+};
 
 // Legend lines (text keys ui.keys.*): what a click and Esc do in the current game state, then how the camera moves
 const LEGEND_ACTION = {
@@ -248,6 +285,9 @@ const LEGEND_ACTION = {
 const LEGEND_CAMERA = { orbit: ['move', 'orbit', 'toFree'], free: ['fly', 'look', 'toOrbit'] };
 const LEGEND_MS = 250;          // how often the legend looks at the game state
 const LEGEND_KEY = 'pcb-ui-legend'; // localStorage: '0' while the player keeps the legend hidden
+const TASKS_KEY = 'pcb-ui-tasks';   // the same for the tasks panel
+const SORTS = ['asc', 'desc'];      // shop: price order of the list, the first is the default
+const RANGE_ENDS = ['min', 'max'];  // shop: the two ends of the price range
 const HOLDING = ['carry', 'cable', 'tool']; // game modes in which Escape belongs to the thing in the hand
 const LANGS = ['en', 'sk'];
 const CONTROLS = ['shop', 'carry', 'tools', 'power', 'view', 'fly', 'esc', 'panels']; // lines of the controls list
@@ -332,6 +372,23 @@ function withKeys(text) {
   return text.split(/\[([^\]]+)\]/).map((piece, i) => (i % 2 ? el('kbd', { text: piece }) : piece));
 }
 
+// out: picture of the controls legend for a "[...]" mark: the mouse, the W A S D keys or a key cap
+function legendPicture(token) {
+  if (token === 'wasd') return el('span', { class: 'wasd', role: 'img', 'aria-label': 'W A S D' }, ...[...'WASD'].map(key => el('kbd', { text: key })));
+  const [button, motion] = token.split('+');
+  if (!MOUSE[button]) return el('kbd', { text: token });
+  const node = el('span', { class: 'mouse', role: 'img', title: t(`ui.pic.${token}`), 'aria-label': t(`ui.pic.${token}`) });
+  node.innerHTML = `<svg viewBox="0 0 16 22"><rect x="1.5" y="1.5" width="13" height="19" rx="6.5"/>${MOUSE[button]}</svg>`
+    + (motion ? `<svg viewBox="0 0 10 22">${MOTION[motion]}</svg>` : '');
+  return node;
+}
+
+// out: line of the controls legend: one <span> per " · " group, the "[...]" marks as pictures
+// in:  text, kind – class of the line: 'now' (what a click does in this game state) | 'cam' (camera)
+function legendLine(text, kind) {
+  return el('p', { class: kind }, ...text.split(' · ').map(group => el('span', {}, ...group.split(/\[([^\]]+)\]/).map((piece, i) => (i % 2 ? legendPicture(piece) : piece.trim())))));
+}
+
 // out: saved window positions { id: { x, y } }
 function loadPositions() {
   try {
@@ -361,6 +418,7 @@ export function initUI(ctx) {
   let guiShown = false;    // the lil-gui scene panel is on screen
   let insetShown = true;   // told by views.js with the 'inset' event
   let legendShown = localStorage.getItem(LEGEND_KEY) !== '0';
+  let tasksShown = localStorage.getItem(TASKS_KEY) !== '0';
   let lastCheck = null;    // result shown in the check window
   let lastGrade = null;    // report shown in the grade window
 
@@ -441,9 +499,10 @@ export function initUI(ctx) {
   }
 
   // ============================================================
-  // Bottom-left column: controls legend, place of the inspection inset
-  // (views.js puts it there) and the chips that reopen hidden panels.
-  // The column is click-through except for its buttons and the inset.
+  // Left column of docked panels, top to bottom: tasks (added by their section
+  // below), controls legend, place of the inspection inset (views.js puts it
+  // there) and the chips that reopen hidden panels. The column is click-through
+  // except for its buttons, the tasks and the inset.
   // ============================================================
   const legendTitle = el('span');
   const legendHide = el('button', { class: 'hide-btn', type: 'button', 'data-key': 'hide:legend', onclick: () => setLegend(false) });
@@ -455,8 +514,6 @@ export function initUI(ctx) {
   let legendAction = 'idle'; // key of LEGEND_ACTION the legend shows
   let legendState = '';      // what the legend was last drawn for
   hud.append(corner);
-  // the tasks window ends above this column: CSS needs its height (set one frame later, after the layout that measured it)
-  new ResizeObserver(() => requestAnimationFrame(() => document.documentElement.style.setProperty('--corner-h', `${corner.offsetHeight}px`))).observe(corner);
 
   // Redraws the legend when the game mode, the tool in the hand, the camera,
   // the power state or the language changed. While the game is busy with an
@@ -470,10 +527,12 @@ export function initUI(ctx) {
     if (state === legendState) return;
     legendState = state;
     legend.hidden = !legendShown;
-    legendTitle.textContent = t('ui.keys.title');
+    legendTitle.textContent = t('ui.legend.title');
     legendHide.title = t('ui.keys.hide');
     legendHide.setAttribute('aria-label', t('ui.keys.hide'));
-    legendRows.replaceChildren(...[...LEGEND_ACTION[legendAction], ...LEGEND_CAMERA[camera]].map(key => el('p', {}, ...withKeys(t(`ui.keys.${key}`)))));
+    legendRows.replaceChildren(
+      ...LEGEND_ACTION[legendAction].map(key => legendLine(t(`ui.keys.${key}`), 'now')),
+      ...LEGEND_CAMERA[camera].map(key => legendLine(t(`ui.keys.${key}`), 'cam')));
   }
 
   // Hide button, chip or H key: shows or hides the legend and remembers the choice. in: on – true = shown
@@ -488,7 +547,7 @@ export function initUI(ctx) {
   const REOPEN = {
     inset: () => ctx.views?.setInset(true),
     legend: () => setLegend(true),
-    tasks: () => wins.tasks.open(),
+    tasks: () => setTasks(true),
     check: () => showCheck(ctx.getBuild ? checkBuild(ctx.getBuild()) : lastCheck),
     grade: () => wins.grade.open(),
   };
@@ -498,7 +557,7 @@ export function initUI(ctx) {
     const closed = {
       inset: !insetShown,
       legend: !legendShown,
-      tasks: started && !wins.tasks.isOpen(),
+      tasks: !tasksShown,
       check: lastCheck && !wins.check.isOpen(),
       grade: lastGrade && !wins.grade.isOpen(),
     };
@@ -506,7 +565,7 @@ export function initUI(ctx) {
     chipBar.hidden = !ids.length;
     chipBar.setAttribute('aria-label', t('ui.chips'));
     keepFocus(chipBar, () => chipBar.replaceChildren(el('span', { text: t('ui.chip.open') }), ...ids.map(id => {
-      const name = t(id in wins ? `ui.${id}.title` : `ui.chip.${id}`);
+      const name = t(`ui.${id}.title`);
       return el('button', { class: 'reopen-chip glass', type: 'button', title: t('ui.chip.show', { name }), 'data-key': `chip:${id}`, onclick: REOPEN[id] }, icon(id), el('span', { text: name }));
     })));
   }
@@ -586,22 +645,44 @@ export function initUI(ctx) {
   const centred = (w, h) => ({ x: (innerWidth - w) / 2, y: (innerHeight - h) / 2 });
   const underGear = w => ({ x: innerWidth - w - 16 - (guiShown ? ctx.gui.domElement.offsetWidth + 12 : 0), y: 68 });
   wins.shop = makeWindow('shop', 'ui.shop.title', centred, renderShop);
-  wins.tasks = makeWindow('tasks', 'ui.tasks.title', () => ({ x: 16, y: 48 }), renderTasks); // under the budget line
   wins.check = makeWindow('check', 'ui.check.title', underGear, renderCheck);
   wins.grade = makeWindow('grade', 'ui.grade.title', centred, renderGrade);
   window.addEventListener('resize', () => Object.values(wins).forEach(win => win.fit()));
 
   // ============================================================
-  // Shop window: category tabs, filters, part cards with pictures, cart
+  // Shop window: category tabs, price bar (order and range), filters, part
+  // cards with pictures, cart
   // ============================================================
   const cart = new Map(); // part id -> pieces
-  const shop = { tab: CATEGORIES[0].type, picked: {} }; // picked[type][field] = Set of the chosen filter values
+  // picked[type][field] = Set of the chosen filter values, range[type] = { min, max } price limits in EUR (null = open)
+  const shop = { tab: CATEGORIES[0].type, sort: SORTS[0], picked: {}, range: {} };
   const tabsEl = el('div', { class: 'shop-tabs', role: 'tablist', 'aria-orientation': 'vertical' });
+  // The price bar is built once and only rewritten by renderPriceBar(): a redraw must not take the field the player types in
+  const priceName = el('span', { class: 'filter-name' });
+  const sortBtns = SORTS.map(order => el('button', {
+    class: 'chip', type: 'button', 'data-key': `sort:${order}`,
+    onclick: () => {
+      shop.sort = order;
+      relist();
+    },
+  }, icon(order), el('span')));
+  const rangeEnds = RANGE_ENDS.map(end => ({
+    end,
+    name: el('span'),
+    input: el('input', {
+      type: 'number', min: 0, inputmode: 'numeric', 'data-key': `price:${end}`,
+      oninput: e => {
+        rangeOf(shop.tab)[end] = e.target.value === '' ? null : Number(e.target.value);
+        relist();
+      },
+    }),
+  }));
+  const priceBar = el('div', { class: 'price-bar', role: 'group' }, priceName, ...sortBtns, ...rangeEnds.map(({ name, input }) => el('label', {}, name, input)));
   const filtersEl = el('div', { class: 'filters' });
   const cardsEl = el('div', { class: 'cards' });
   const cartList = el('ul', { class: 'cart-list' });
   const cartEl = el('aside', { class: 'shop-cart' });
-  wins.shop.body.append(tabsEl, el('div', { class: 'shop-main' }, filtersEl, cardsEl), cartEl);
+  wins.shop.body.append(tabsEl, el('div', { class: 'shop-main' }, priceBar, filtersEl, cardsEl), cartEl);
 
   const limitOf = type => TYPE_LIMIT[type] ?? 1;
   const cartItems = () => [...cart].map(([id, qty]) => ({ part: CATALOG.find(p => p.id === id), qty }));
@@ -609,13 +690,22 @@ export function initUI(ctx) {
   const cartTotal = () => cartItems().reduce((sum, item) => sum + item.part.price * item.qty, 0);
   const filtersOf = type => FILTERS[type] ?? [];
   const pickedOf = (type, field) => ((shop.picked[type] ??= {})[field] ??= new Set());
+  const rangeOf = type => (shop.range[type] ??= { min: null, max: null });
 
-  // out: true when the part has one of the chosen values in every filter of its category (a filter with no choice lets all through)
+  // out: true when the price is inside the range of the category and the part has one of the
+  // chosen values in every filter of its category (a filter with no choice lets all through)
   function passesFilters(part) {
-    return filtersOf(part.type).every(({ field }) => {
+    const { min, max } = rangeOf(part.type);
+    return part.price >= (min ?? 0) && part.price <= (max ?? Infinity) && filtersOf(part.type).every(({ field }) => {
       const picked = pickedOf(part.type, field);
       return !picked.size || [...picked].some(value => matchesFilter(part, field, value));
     });
+  }
+
+  // Draws the shop again with the part list back at its top: the category, the order or a filter changed
+  function relist() {
+    cardsEl.scrollTop = 0;
+    wins.shop.draw();
   }
 
   // Adds one piece to the cart or takes one out. A type that allows a
@@ -700,15 +790,34 @@ export function initUI(ctx) {
           el('button', { type: 'button', disabled: full, 'aria-label': t('ui.shop.add', { name: part.name }), 'data-key': `add:${part.id}`, onclick: () => changeQty(part, 1) }, icon('plus')))));
   }
 
+  // Writes the price bar for the open category: its texts, the chosen order and the range;
+  // the empty range fields show the cheapest and the dearest price of the category.
+  // in:  parts – every part of the category
+  function renderPriceBar(parts) {
+    const prices = parts.map(part => part.price);
+    const limits = { min: Math.min(...prices), max: Math.max(...prices) };
+    const range = rangeOf(shop.tab);
+    priceBar.setAttribute('aria-label', t('ui.shop.price'));
+    priceName.textContent = t('ui.shop.price');
+    SORTS.forEach((order, i) => {
+      sortBtns[i].lastChild.textContent = t(`ui.shop.sort.${order}`);
+      sortBtns[i].setAttribute('aria-pressed', String(order === shop.sort));
+    });
+    for (const { end, name, input } of rangeEnds) {
+      const value = String(range[end] ?? '');
+      name.textContent = t(`ui.shop.${end}`);
+      input.placeholder = money(limits[end]);
+      if (input !== document.activeElement && input.value !== value) input.value = value; // a field being typed in is left alone
+    }
+  }
+
   // Fills the filter row of the open category: per filter its label and one chip
-  // per value (several can be on), then the count and "clear" while a filter is on.
+  // per value (several can be on), then the count and "clear" while a filter or
+  // the price range is on.
   // in:  shown / all – number of parts that pass / exist in the category
   function renderFilters(shown, all) {
     const filters = filtersOf(shop.tab);
-    const redraw = () => {
-      cardsEl.scrollTop = 0;
-      wins.shop.draw();
-    };
+    const range = rangeOf(shop.tab);
     const groups = filters.map(({ field, labelKey, options }) => {
       const picked = pickedOf(shop.tab, field);
       return el('div', { class: 'filter', role: 'group', 'aria-label': t(labelKey) },
@@ -717,12 +826,11 @@ export function initUI(ctx) {
           class: 'chip', type: 'button', text: optionKey ? t(optionKey) : String(value), 'aria-pressed': String(picked.has(value)), 'data-key': `filter:${field}:${value}`,
           onclick: () => {
             if (!picked.delete(value)) picked.add(value);
-            redraw();
+            relist();
           },
         })));
     });
-    const active = filters.some(({ field }) => pickedOf(shop.tab, field).size);
-    filtersEl.hidden = !filters.length;
+    const active = range.min != null || range.max != null || filters.some(({ field }) => pickedOf(shop.tab, field).size);
     if (active) {
       groups.push(el('div', { class: 'filter' },
         el('span', { class: 'filter-name', text: t('ui.shop.shown', { n: shown, all }) }),
@@ -730,14 +838,16 @@ export function initUI(ctx) {
           class: 'chip clear', type: 'button', 'data-key': 'filter:clear',
           onclick: () => {
             delete shop.picked[shop.tab];
-            redraw();
+            delete shop.range[shop.tab];
+            relist();
           },
         }, icon('close'), t('ui.shop.clear'))));
     }
+    filtersEl.hidden = !groups.length;
     filtersEl.replaceChildren(...groups);
   }
 
-  // Fills the shop window from the catalog, the filters, the cart and ctx.game.
+  // Fills the shop window from the catalog, the price bar, the filters, the cart and ctx.game.
   // A cart that costs more than the budget has left cannot be ordered.
   function renderShop() {
     const owned = new Map(); // part id -> pieces bought
@@ -751,13 +861,13 @@ export function initUI(ctx) {
       class: 'shop-tab', type: 'button', role: 'tab', 'aria-selected': String(type === shop.tab), 'data-key': `tab:${type}`,
       onclick: () => {
         shop.tab = type;
-        cardsEl.scrollTop = 0;
-        wins.shop.draw();
+        relist();
       },
     }, el('span', { text: t(`cat.${type}`) }), cartCount(type) ? el('span', { class: 'count', text: cartCount(type) }) : ownedTypes.has(type) && icon('tick'))));
 
     const parts = CATALOG.filter(p => p.type === shop.tab);
-    const shown = parts.filter(passesFilters);
+    const shown = parts.filter(passesFilters).sort((a, b) => (shop.sort === 'asc' ? a.price - b.price : b.price - a.price));
+    renderPriceBar(parts);
     renderFilters(shown.length, parts.length);
     cardsEl.replaceChildren(...(shown.length ? shown.map(p => partCard(p, owned.get(p.id))) : [el('p', { class: 'muted', text: t('ui.shop.noMatch') })]));
 
@@ -786,13 +896,28 @@ export function initUI(ctx) {
   }
 
   // ============================================================
-  // Tasks window: checklist of ctx.game.steps() with a progress bar
+  // Tasks panel, docked at the top of the left column: checklist of
+  // ctx.game.steps() with a progress bar. The list scrolls inside the panel.
   // ============================================================
+  const tasksTitle = el('span');
+  const tasksHide = el('button', { class: 'hide-btn', type: 'button', 'data-key': 'hide:tasks', onclick: () => setTasks(false) });
+  const tasksHead = el('div', { class: 'tasks-head' });
   const stepList = el('ol', { class: 'steps' });
+  const tasks = el('section', { class: 'tasks glass', hidden: true }, el('header', { class: 'panel-bar' }, tasksHide, tasksTitle), tasksHead, stepList);
   let shownStep = -1; // index of the step the list was last scrolled to
+  corner.prepend(tasks);
 
-  // Fills the tasks window and scrolls to the first open step when it changes
-  function renderTasks() {
+  // Shows the panel while a level is played (and the player did not hide it), fills
+  // it and scrolls to the first open step when that changes
+  function syncTasks() {
+    tasks.hidden = !tasksShown || !ctx.game.level;
+    if (tasks.hidden) {
+      shownStep = -1; // a hidden list forgets how far it was scrolled
+      return;
+    }
+    tasksTitle.textContent = t('ui.tasks.title');
+    tasksHide.title = t('ui.tasks.hide');
+    tasksHide.setAttribute('aria-label', t('ui.tasks.hide'));
     const steps = ctx.game.steps();
     const done = steps.filter(step => step.done).length;
     const current = steps.findIndex(step => !step.done);
@@ -800,15 +925,22 @@ export function initUI(ctx) {
     stepList.replaceChildren(...steps.map((step, i) => el('li', { class: step.done ? 'done' : i === current ? 'current' : null, 'aria-current': i === current && 'step' },
       el('span', { class: 'mark' }, step.done ? icon('tick') : String(i + 1)),
       el('span', { text: t(step.key, step.params) }))));
-    wins.tasks.body.replaceChildren(
+    tasksHead.replaceChildren(
       el('div', { class: 'progress' },
         el('span', { text: t(steps.length && current === -1 ? 'ui.tasks.allDone' : 'ui.tasks.progress', { done, all: steps.length }) }),
         el('b', { text: `${percent} %` })),
-      el('div', { class: 'bar', role: 'progressbar', 'aria-valuemin': 0, 'aria-valuemax': steps.length, 'aria-valuenow': done }, el('i', { style: `width: ${percent}%` })),
-      stepList);
+      el('div', { class: 'bar', role: 'progressbar', 'aria-valuemin': 0, 'aria-valuemax': steps.length, 'aria-valuenow': done }, el('i', { style: `width: ${percent}%` })));
     const row = stepList.children[current];
     if (row && current !== shownStep) stepList.scrollTop = row.offsetTop - (stepList.clientHeight - row.offsetHeight) / 2;
     shownStep = current;
+  }
+
+  // Hide button, chip or gear menu: shows or hides the tasks and remembers the choice. in: on – true = shown
+  function setTasks(on) {
+    tasksShown = on;
+    localStorage.setItem(TASKS_KEY, on ? '1' : '0');
+    syncTasks();
+    syncChips();
   }
 
   // ============================================================
@@ -1030,17 +1162,17 @@ export function initUI(ctx) {
     loadCeilings();
   }
 
-  // A level begins (level = null: it ended): the budget line follows, the start
-  // menu goes away, and the first level of the session opens the task list
-  // and has the pictures of the first shop page made
+  // A level begins (level = null: it ended): the budget line and the tasks
+  // follow, the start menu goes away, and the first level of the session
+  // has the pictures of the first shop page made
   ctx.on('level', level => {
     syncBudget();
+    syncTasks();
     if (!level) return;
     startMenu.hidden = true;
     syncLayers();
     if (started) return;
     started = true;
-    wins.tasks.open();
     warmUp.push(...CATALOG.filter(part => part.type === shop.tab)); // the shop then opens with its first pictures ready
     drawThumbs();
   });
@@ -1076,7 +1208,7 @@ export function initUI(ctx) {
     },
     tasks() {
       setMenu(false);
-      wins.tasks.open();
+      setTasks(true);
     },
     restart: () => confirmLeave('restart'),
     giveup: () => confirmLeave('giveup'),
@@ -1145,7 +1277,8 @@ export function initUI(ctx) {
   // open check window is checked again so it never shows an outdated list
   function refresh() {
     syncBudget();
-    for (const id of ['shop', 'tasks']) if (wins[id].isOpen()) wins[id].draw();
+    syncTasks();
+    if (wins.shop.isOpen()) wins.shop.draw();
     if (wins.check.isOpen() && ctx.getBuild) {
       lastCheck = checkBuild(ctx.getBuild());
       wins.check.draw();
@@ -1168,6 +1301,7 @@ export function initUI(ctx) {
   onLangChange(() => {
     drawMenu();
     syncLegend();
+    syncTasks();
     syncChips();
     syncBudget();
     if (!startMenu.hidden) drawStart();
@@ -1190,8 +1324,9 @@ export function initUI(ctx) {
   });
 
   // A mouse click must not leave the focus on a button: Space / Enter belong to the 3D view then
+  // (a text field of the shop keeps it: the player types there)
   hud.addEventListener('click', e => {
-    if (e.detail && hud.contains(document.activeElement)) document.activeElement.blur();
+    if (e.detail && hud.contains(document.activeElement) && !document.activeElement.matches('input')) document.activeElement.blur();
   });
 
   ctx.gui.domElement.dataset.ui = '';
