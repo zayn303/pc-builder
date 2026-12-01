@@ -5,7 +5,7 @@
  * check rules and the 100-point build grade (free play, or the one
  * scale of the levels).
  * Author:  Andrii Kolomiiets
- * Version: 3.2, 2026-12-01
+ * Version: 3.3, 2026-12-01
  */
 
 import { addMessages, t, getLang } from './i18n.js';
@@ -387,10 +387,10 @@ export const CATALOG = [
 // ============================================================
 
 // Drive size as text. in: gb – out: '500 GB' | '2 TB'
-const sizeText = gb => (gb >= 1000 ? `${gb / 1000} TB` : `${gb} GB`);
+export const sizeText = gb => (gb >= 1000 ? `${gb / 1000} TB` : `${gb} GB`);
 
 // Brand + model, the way a part is named in the check texts. in: part – out: string
-const fullName = part => `${part.brand} ${part.name}`;
+export const fullName = part => `${part.brand} ${part.name}`;
 
 // Texts of the field values that are words; every other value is shown as it is
 const VALUE_KEYS = {
@@ -542,14 +542,14 @@ const PSU_HEADROOM = 1.3; // 30 % reserve keeps the supply quiet and efficient
 // Estimated FPS in new games per perf point: what the processor can prepare,
 // and what the graphics card can draw at each resolution
 const FPS_PER_PERF = { cpu: 2.2, '1080p': 3, '1440p': 2.1, '4k': 1.2 };
-const PLAYABLE_FPS = 60;
+export const PLAYABLE_FPS = 60;
 
 const clamp = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
 
 // Power need of a build.
 // draw = 75 W + processor W + graphics card W;  need = draw × 1.3, rounded up to 50 W
 // in: cpu, gpu – parts or undefined; out: { draw, need } in W
-function powerNeed(cpu, gpu) {
+export function powerNeed(cpu, gpu) {
   const draw = BASE_WATTS + (cpu?.watts ?? 0) + (gpu?.watts ?? 0);
   return { draw, need: Math.ceil((draw * PSU_HEADROOM) / 50) * 50 };
 }
@@ -560,7 +560,7 @@ const memoryGb = sticks => sticks.reduce((sum, s) => sum + s.part.gb, 0);
 // How the memory sticks sit on the board; a laptop stick or one of the other
 // DDR generation is wrong. in: sticks – build.ram, board – part or undefined
 // out: { mode: 'none'|'wrong'|'single'|'same'|'slots'|'three'|'dual', gb, where, wrong: [stick] }
-function memoryState(sticks, board) {
+export function memoryState(sticks, board) {
   const wrong = sticks.filter(s => s.part.form !== 'DIMM' || (board && s.part.ram !== board.ram));
   const gb = memoryGb(sticks);
   const where = sticks.map(s => s.slot).sort().join(' + ');
@@ -577,7 +577,7 @@ function memoryState(sticks, board) {
 
 // Estimated FPS in new games: what the card draws at a resolution, capped by
 // what the processor prepares. in: cpu, gpu – parts, res – '1080p'|'1440p'|'4k'; out: FPS
-const gameFps = (cpu, gpu, res) => Math.min(cpu.perf * FPS_PER_PERF.cpu, gpu.perf * FPS_PER_PERF[res]);
+export const gameFps = (cpu, gpu, res) => Math.min(cpu.perf * FPS_PER_PERF.cpu, gpu.perf * FPS_PER_PERF[res]);
 
 // Build class and the FPS it reaches: the highest resolution where the card
 // alone gives 60 FPS; the processor caps the result.
@@ -723,7 +723,7 @@ const ROW_MAX = {
 // Performance row of a level: FPS in new games that give all game points at each
 // resolution, and the points for the amounts of memory and storage (the first step reached)
 const GAME_POINTS = 30;
-const TOP_FPS = { '1080p': 220, '1440p': 200, '4k': 120 };
+export const TOP_FPS = { '1080p': 220, '1440p': 200, '4k': 120 };
 const RAM_POINTS = [[64, 5], [32, 3], [16, 2], [8, 1]]; // [GB, points]
 const SSD_POINTS = [[2000, 5], [1000, 3], [500, 1]]; // [GB, points]
 

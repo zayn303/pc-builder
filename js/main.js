@@ -6,9 +6,10 @@
  * what physically fits) and removing them, the power button on the case,
  * build check and grade.
  * Windows and toasts live in ui.js, the manual steps (tools, screws,
- * lever, paste, cables, PSU switch) in steps.js.
+ * lever, paste, cables, PSU switch) in steps.js, the picture on the
+ * monitor in screen.js.
  * Author:  Andrii Kolomiiets
- * Version: 3.1, 2026-12-01
+ * Version: 3.3, 2026-12-01
  */
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
@@ -25,6 +26,7 @@ import { initCamera } from './camera.js';
 import { initSteps } from './steps.js';
 import { initInteraction } from './interaction.js';
 import { initViews } from './views.js';
+import { initScreen } from './screen.js';
 
 // ============================================================
 // Texts
@@ -75,17 +77,6 @@ addMessages({
     'core.step.cableWall': 'Connect the mains cable from the power strip to the power supply.',
     'core.step.switch': 'Flip the switch on the power supply to I.',
     'core.step.power': 'Press the power button on the case.',
-    'core.bios.noSignal': 'No signal',
-    'core.bios.cpu': 'CPU',
-    'core.bios.memory': 'Memory',
-    'core.bios.graphics': 'Graphics',
-    'core.bios.storage': 'Storage',
-    'core.bios.dual': 'dual channel',
-    'core.bios.single': 'single channel',
-    'core.bios.integrated': 'integrated',
-    'core.bios.none': 'none',
-    'core.bios.boot': 'POST OK. Booting from NVMe ...',
-    'core.bios.noBoot': 'POST OK. No boot device found.',
   },
   sk: {
     'core.settings': 'Nastavenia scény',
@@ -132,17 +123,6 @@ addMessages({
     'core.step.cableWall': 'Zapojte sieťový kábel z predlžovačky do zdroja.',
     'core.step.switch': 'Prepnite vypínač na zdroji do polohy I.',
     'core.step.power': 'Stlačte tlačidlo napájania na skrinke.',
-    'core.bios.noSignal': 'Žiadny signál',
-    'core.bios.cpu': 'Procesor',
-    'core.bios.memory': 'Pamäť',
-    'core.bios.graphics': 'Grafika',
-    'core.bios.storage': 'Úložisko',
-    'core.bios.dual': 'dvojkanálový režim',
-    'core.bios.single': 'jednokanálový režim',
-    'core.bios.integrated': 'integrovaná',
-    'core.bios.none': 'žiadne',
-    'core.bios.boot': 'POST OK. Zavádza sa systém z NVMe ...',
-    'core.bios.noBoot': 'POST OK. Nenašlo sa zavádzacie zariadenie.',
   },
 });
 
@@ -206,9 +186,10 @@ gui.hide(); // the gear menu of ui.js shows it
 const BOARD_Y = 0.12; // height of the motherboard's top surface
 const TABLE = { minX: 6.6, maxX: 12.6, minZ: -4.5, maxZ: 5.5 }; // side table top (y = 0), as deep as the desk
 const TABLET = { x: 8.05, z: 4.4, yaw: -0.2, tilt: 0.22 };      // front-left corner of the side table, screen leaning to the viewer
+const MONITOR = { x: 1.2, z: -3.4 };                            // behind the case, a little to the right: the task window does not cover it in the start view
 
-const monitor = makeMonitor();
-monitor.group.position.set(0, 0, -3.4);
+const monitor = makeMonitor(renderer.capabilities.getMaxAnisotropy());
+monitor.group.position.set(MONITOR.x, 0, MONITOR.z);
 const sideTable = makeSideTable(TABLE.maxX - TABLE.minX, TABLE.maxZ - TABLE.minZ);
 sideTable.position.set((TABLE.minX + TABLE.maxX) / 2, 0, (TABLE.minZ + TABLE.maxZ) / 2);
 const pcCase = makeCase();
@@ -242,6 +223,7 @@ scene.add(outlines);
 // Events between modules: ctx.on(name, fn) / ctx.emit(name, ...args)
 //   update(dt, time) · ordered(items) · installed(slot) · removed(slot)
 //   buildChanged() · power(on) · reset() · hover(object | null)
+//   graded(report) the running build got its grade, or the best possible result was added to it
 //   level(level | null) a level was entered or restarted / the start menu is back
 // ============================================================
 const listeners = {};
@@ -899,26 +881,8 @@ function check() {
   return result;
 }
 
-// Draws the monitor: "No signal" while off, the BIOS summary of the build while on
-function drawMonitor() {
-  if (!powered) return monitor.draw([t('core.bios.noSignal')], { fg: '#5c6370', center: true });
-  const { board, cpu, ram, gpu, ssd } = getBuild();
-  const row = (label, value) => `${t(`core.bios.${label}`).padEnd(11)}${value}`;
-  const gb = ram.reduce((sum, stick) => sum + stick.part.gb, 0);
-  const dual = new Set(ram.map(stick => stick.slot[0])).size === 2;
-  monitor.draw([
-    `BIOS  ·  ${fullName(board.part)}`,
-    '',
-    row('cpu', `${fullName(cpu.part)} @ ${cpu.part.ghz} GHz`),
-    row('memory', `${gb} GB ${board.part.ram}, ${t(dual ? 'core.bios.dual' : 'core.bios.single')}`),
-    row('graphics', gpu ? fullName(gpu.part) : t('core.bios.integrated')),
-    row('storage', ssd ? fullName(ssd.part) : t('core.bios.none')),
-    '',
-    t(ssd ? 'core.bios.boot' : 'core.bios.noBoot'),
-  ]);
-}
-
-// Turns the PC on or off: fans, LED strips, monitor, build timer
+// Turns the PC on or off: fans, LED strips, build timer; the 'power' event starts
+// or ends the picture on the monitor (screen.js)
 // in:  onNow – bool
 function setPower(onNow) {
   powered = onNow;
@@ -941,7 +905,6 @@ function setPower(onNow) {
     clock.frozenAt = null;
     gradeAt = 0;
   }
-  drawMonitor();
   ctx.ui.setPowered(onNow);
   emit('power', onNow);
   refreshUI();
@@ -983,6 +946,7 @@ function showGrade() {
   graded = report;
   dropHover(); // the window may open under the resting pointer
   ctx.ui.showGrade(report);
+  emit('graded', report);
 }
 
 // actions.power: switches the PC. Off → on only if the check passes; otherwise
@@ -1082,6 +1046,7 @@ function findCeiling() {
     if (!graded || graded.best || !powered) return;
     graded.best = best;
     ctx.ui.showGrade(graded);
+    emit('graded', graded);
   }).catch(error => console.warn('bestScore failed', error));
 }
 
@@ -1295,6 +1260,7 @@ initCamera(ctx);
 initSteps(ctx);
 initInteraction(ctx);
 initViews(ctx);
+initScreen(ctx);
 
 on('buildChanged', () => {
   clearOutlines();
@@ -1303,7 +1269,6 @@ on('buildChanged', () => {
 });
 onLangChange(() => {
   gui.title(t('core.settings'));
-  drawMonitor();
   refreshUI();
 });
 

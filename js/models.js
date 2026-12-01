@@ -7,7 +7,7 @@
  * Each part model has its origin at the bottom centre of the place where
  * it plugs in, so it can be dropped straight onto a slot.
  * Author:  Andrii Kolomiiets
- * Version: 3.1, 2026-12-01
+ * Version: 3.3, 2026-12-01
  */
 import * as THREE from 'three';
 import { MTLLoader } from 'three/addons/loaders/MTLLoader.js';
@@ -535,38 +535,51 @@ export function makeTablet() {
   return g;
 }
 
-// Monitor with a canvas screen.
-// out: { group, draw(lines, opts) } – draw repaints the screen with text lines
-export function makeMonitor() {
+// Monitor: a 16:9 screen with thin bezels on a slim metal stand, about 6 wide
+// and 4.4 tall, origin bottom centre of the foot, the screen facing +z and
+// leaning back a little. The screen shows a canvas that screen.js paints.
+// in:  anisotropy – of the screen texture (the renderer's maximum keeps text sharp at a flat angle)
+// out: { group, canvas, context, texture } – Group "monitor", the 2560 × 1440 px canvas of the
+//      screen with its 2D context; whoever paints sets texture.needsUpdate
+export function makeMonitor(anisotropy = 8) {
   const g = new THREE.Group();
-  const plastic = mat(0x1a1b1e, { roughness: 0.4 });
-  g.add(box(1.2, 0.05, 0.7, plastic));
-  g.add(box(0.16, 1.1, 0.1, plastic, 0, 0.05, -0.1));
-  g.add(box(3.6, 2.1, 0.12, plastic, 0, 1.0, 0));
+  g.name = 'monitor';
+  const SW = 5.88, SH = (SW * 9) / 16;        // lit screen
+  const BEZEL = 0.04, CHIN = 0.11, T = 0.07;  // frame at the top and sides, below the screen, panel thickness
+  const W = SW + 2 * BEZEL, H = SH + BEZEL + CHIN;
+  const LIFT = 0.9;                           // desk to the lower edge of the panel
+  const TILT = 0.06;                          // radians the panel leans back
+  const shell = mat(0x121315, { roughness: 0.45 });
+  const metal = mat(0x565a61, { metalness: 0.7, roughness: 0.35 });
+
+  const foot = plate(roundedRect(2.2, 1.3, 0.1), 0.04, metal);
+  foot.rotation.x = -Math.PI / 2; // the plate's depth becomes the height
+  foot.position.z = -0.1;
+  g.add(foot, box(0.3, LIFT + H / 2, 0.07, metal, 0, 0.04, -0.3)); // foot and neck
 
   const canvas = document.createElement('canvas');
-  canvas.width = 1024;
-  canvas.height = 576;
-  const ctx = canvas.getContext('2d');
+  canvas.width = 2560;
+  canvas.height = 1440;
+  const context = canvas.getContext('2d');
+  context.fillRect(0, 0, canvas.width, canvas.height); // black until the first paint
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
-  const screen = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 1.9125), new THREE.MeshBasicMaterial({ map: texture, toneMapped: false }));
-  screen.position.set(0, 2.05, 0.061);
-  g.add(screen);
+  texture.anisotropy = anisotropy;
+  const screen = new THREE.Mesh(new THREE.PlaneGeometry(SW, SH), new THREE.MeshBasicMaterial({ map: texture, toneMapped: false }));
+  screen.position.set(0, (CHIN - BEZEL) / 2, 0.001);
 
-  // in: lines – string[], opts – text colour, background, centred or top-left
-  function draw(lines, { fg = '#d7dde5', bg = '#000000', center = false } = {}) {
-    ctx.fillStyle = bg;
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-    ctx.fillStyle = fg;
-    ctx.font = '30px Consolas, "Courier New", monospace';
-    ctx.textBaseline = 'top';
-    ctx.textAlign = center ? 'center' : 'left';
-    lines.forEach((line, i) => ctx.fillText(line, center ? 512 : 56, (center ? 266 : 56) + i * 46));
-    texture.needsUpdate = true;
-  }
-  draw(['No signal'], { fg: '#5c6370', center: true });
-  return { group: g, draw };
+  // the panel turns around its centre, where the hinge of the neck holds it
+  const head = new THREE.Group();
+  head.position.y = LIFT + H / 2;
+  head.rotation.x = -TILT;
+  head.add(
+    solid(new THREE.BoxGeometry(W, H, T), shell, 0, 0, -T / 2),
+    solid(new THREE.BoxGeometry(W * 0.5, H * 0.5, 0.1), shell, 0, 0, -T - 0.05),   // electronics on the back
+    solid(new THREE.BoxGeometry(0.5, 0.5, 0.14), metal, 0, 0, -T - 0.14),          // hinge
+    screen,
+  );
+  g.add(head);
+  return { group: g, canvas, context, texture };
 }
 
 // Power cable along a smooth curve through the given points.
