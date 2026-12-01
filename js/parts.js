@@ -2,8 +2,8 @@
  * PC Builder 3D – parts.js
  * Part catalog (real AMD / Intel / NVIDIA hardware, street prices of
  * late 2026), the shop filters, the physical fit rules, the build
- * check rules and the 100-point build grade (free play, or measured
- * against the goal and the budget of a level).
+ * check rules and the 100-point build grade (free play, or the one
+ * scale of the levels).
  * Author:  Andrii Kolomiiets
  * Version: 3.2, 2026-12-01
  */
@@ -121,8 +121,6 @@ addMessages({
     'grade.balance.gpu': 'Balance: {cpu} could feed a much faster card than {gpu}. The money would be better spent on graphics.',
     'grade.balance.igpu': 'Balance: no graphics card, the integrated graphics is enough for office work.',
     'grade.balance.none': 'Balance: cannot be judged without a processor and graphics.',
-    'grade.balance.noGpu': 'Balance: no graphics card, so the processor has nothing to work with in games.',
-    'grade.balance.office': 'Balance: {gpu} sits idle in office work. A processor with integrated graphics does the job without it.',
     'grade.psu.ok': 'Power supply: {watts} W is the right size for a build that needs {need} W.',
     'grade.psu.tight': 'Power supply: {watts} W leaves too little reserve ({need} W recommended).',
     'grade.psu.weak': 'Power supply: {watts} W is not enough for the {draw} W the parts draw.',
@@ -137,29 +135,16 @@ addMessages({
     'grade.memory.single': 'Memory: {gb} GB, but only in single channel.',
     'grade.memory.uneven': 'Memory: {gb} GB, but the two channels are not filled equally.',
     'grade.memory.none': 'Memory: none that works.',
-    'grade.memory.ok.need': 'Memory: {gb} GB in dual channel (this job needs {need} GB).',
-    'grade.memory.slots.need': 'Memory: {gb} GB in dual channel, but not in the recommended slots A2 + B2 (this job needs {need} GB).',
-    'grade.memory.single.need': 'Memory: {gb} GB, but only in single channel (this job needs {need} GB).',
-    'grade.memory.uneven.need': 'Memory: {gb} GB, but the two channels are not filled equally (this job needs {need} GB).',
     'grade.storage.ok': 'Storage: {size} SSD, PCIe {gen}.0.',
-    'grade.storage.ok.need': 'Storage: {size} SSD, PCIe {gen}.0 (this job needs {need}; full points from PCIe 4.0).',
     'grade.storage.none': 'Storage: no drive, nowhere to install a system.',
     'grade.assembly.ok': 'Assembly: every screw, cable and the thermal paste are in place.',
     'grade.assembly.bad': 'Assembly: something was skipped (screws {screws}/{screwsNeeded}, other steps {steps}/{stepsNeeded}).',
     'grade.value.game': 'Value for money: about {fpk} FPS for every 1000 € ({spent} € spent).',
     'grade.value.office': 'Value for money: office performance for {spent} €.',
     'grade.value.none': 'Value for money: cannot be judged.',
-    'grade.goal.ok': 'Goal: about {fps} FPS at {res}, the customer asked for {target}. Memory ({ram} GB) and storage ({ssd}) are big enough.',
-    'grade.goal.short': 'Goal: about {fps} FPS at {res}, the customer asked for {target}. But the customer also asked for {needRam} GB of memory and {needSsd} of storage, and gets {ram} GB and {ssd}.',
-    'grade.goal.gpu': 'Goal: about {fps} FPS at {res}, the customer asked for {target} (no points below {floor}). The graphics card is the limit: a faster one is needed. Memory {ram} GB (asked: {needRam} GB), storage {ssd} (asked: {needSsd}).',
-    'grade.goal.cpu': 'Goal: about {fps} FPS at {res}, the customer asked for {target} (no points below {floor}). The processor is the limit: the graphics card could draw {gpuFps} FPS. Memory {ram} GB (asked: {needRam} GB), storage {ssd} (asked: {needSsd}).',
-    'grade.goal.noGpu': 'Goal: no graphics card. Integrated graphics cannot run new games at {res}.',
-    'grade.goal.office.ok': 'Goal: {ram} GB of memory and {ssd} of storage, the customer asked for at least {needRam} GB and {needSsd}.',
-    'grade.goal.office.short': 'Goal: the customer asked for at least {needRam} GB of memory and {needSsd} of storage, this PC has {ram} GB and {ssd}.',
-    'grade.goal.dead': 'Goal: a PC that does not start cannot do the job.',
-    'grade.budget.ok': 'Budget: {left} € of {budget} € left over, the customer gets it back.',
-    'grade.budget.tight': 'Budget: only {left} € of {budget} € left over. Full points start at {want} € (5 %).',
-    'grade.budget.goal': 'Budget: {left} € of {budget} € left over. Saved money counts only as far as the goal is reached.',
+    'grade.perf.game': 'Performance: games about {fps1080p} / {fps1440p} / {fps4k} FPS at 1080p / 1440p / 4K, {games} of {gamesMax} points (full from {top1080p} / {top1440p} / {top4k} FPS). Memory {ram} GB, {mem} of {memMax} (full from {ramTop} GB). Storage {ssd}, {sto} of {stoMax} (full from {ssdTop}).',
+    'grade.perf.office': 'Performance: no graphics card, new games do not run, 0 of {gamesMax} points. Memory {ram} GB, {mem} of {memMax} (full from {ramTop} GB). Storage {ssd}, {sto} of {stoMax} (full from {ssdTop}).',
+    'grade.perf.dead': 'Performance: a PC that does not start has none.',
     'grade.time': 'Build time: {min} min {sec} s.',
     'grade.verdict.dead': 'This PC does not start yet. Fix the errors from the check first.',
     'grade.verdict.office': 'Office PC: fine for web, documents and video, not for games.',
@@ -275,8 +260,6 @@ addMessages({
     'grade.balance.gpu': 'Vyváženosť: {cpu} by zvládol oveľa rýchlejšiu kartu než {gpu}. Peniaze by sa viac oplatilo dať do grafiky.',
     'grade.balance.igpu': 'Vyváženosť: bez grafickej karty, na kancelársku prácu integrovaná grafika stačí.',
     'grade.balance.none': 'Vyváženosť: bez procesora a grafiky sa nedá posúdiť.',
-    'grade.balance.noGpu': 'Vyváženosť: bez grafickej karty nemá procesor v hrách s čím spolupracovať.',
-    'grade.balance.office': 'Vyváženosť: karta {gpu} pri kancelárskej práci zaháľa. Procesor s integrovanou grafikou by to zvládol aj bez nej.',
     'grade.psu.ok': 'Zdroj: {watts} W je správna veľkosť pre zostavu, ktorá potrebuje {need} W.',
     'grade.psu.tight': 'Zdroj: {watts} W necháva príliš malú rezervu (odporúča sa {need} W).',
     'grade.psu.weak': 'Zdroj: {watts} W nestačí na {draw} W, ktoré diely odoberajú.',
@@ -291,29 +274,16 @@ addMessages({
     'grade.memory.single': 'Pamäť: {gb} GB, ale iba v jednokanálovom režime.',
     'grade.memory.uneven': 'Pamäť: {gb} GB, ale kanály nie sú obsadené rovnako.',
     'grade.memory.none': 'Pamäť: žiadna funkčná.',
-    'grade.memory.ok.need': 'Pamäť: {gb} GB v dvojkanálovom režime (táto zákazka vyžaduje {need} GB).',
-    'grade.memory.slots.need': 'Pamäť: {gb} GB v dvojkanálovom režime, ale nie v odporúčaných slotoch A2 + B2 (táto zákazka vyžaduje {need} GB).',
-    'grade.memory.single.need': 'Pamäť: {gb} GB, ale iba v jednokanálovom režime (táto zákazka vyžaduje {need} GB).',
-    'grade.memory.uneven.need': 'Pamäť: {gb} GB, ale kanály nie sú obsadené rovnako (táto zákazka vyžaduje {need} GB).',
     'grade.storage.ok': 'Úložisko: SSD {size}, PCIe {gen}.0.',
-    'grade.storage.ok.need': 'Úložisko: SSD {size}, PCIe {gen}.0 (táto zákazka vyžaduje {need}; plný počet bodov je od PCIe 4.0).',
     'grade.storage.none': 'Úložisko: žiadny disk, systém nie je kam nainštalovať.',
     'grade.assembly.ok': 'Montáž: všetky skrutky, káble aj teplovodivá pasta sú na mieste.',
     'grade.assembly.bad': 'Montáž: niečo sa vynechalo (skrutky {screws}/{screwsNeeded}, ostatné kroky {steps}/{stepsNeeded}).',
     'grade.value.game': 'Pomer cena/výkon: približne {fpk} FPS na každých 1000 € (celkovo {spent} €).',
     'grade.value.office': 'Pomer cena/výkon: kancelársky výkon za {spent} €.',
     'grade.value.none': 'Pomer cena/výkon: nedá sa posúdiť.',
-    'grade.goal.ok': 'Cieľ: približne {fps} FPS v rozlíšení {res}, zákazník chcel {target}. Pamäť ({ram} GB) aj úložisko ({ssd}) sú dostatočne veľké.',
-    'grade.goal.short': 'Cieľ: približne {fps} FPS v rozlíšení {res}, zákazník chcel {target}. Zákazník však chcel aj {needRam} GB pamäte a {needSsd} úložiska a dostane {ram} GB a {ssd}.',
-    'grade.goal.gpu': 'Cieľ: približne {fps} FPS v rozlíšení {res}, zákazník chcel {target} (pod {floor} FPS nie sú žiadne body). Brzdou je grafická karta: treba rýchlejšiu. Pamäť {ram} GB (zákazník chcel {needRam} GB), úložisko {ssd} (zákazník chcel {needSsd}).',
-    'grade.goal.cpu': 'Cieľ: približne {fps} FPS v rozlíšení {res}, zákazník chcel {target} (pod {floor} FPS nie sú žiadne body). Brzdou je procesor: grafická karta by zvládla {gpuFps} FPS. Pamäť {ram} GB (zákazník chcel {needRam} GB), úložisko {ssd} (zákazník chcel {needSsd}).',
-    'grade.goal.noGpu': 'Cieľ: bez grafickej karty. Integrovaná grafika nové hry v rozlíšení {res} nezvládne.',
-    'grade.goal.office.ok': 'Cieľ: {ram} GB pamäte a {ssd} úložiska, zákazník chcel aspoň {needRam} GB a {needSsd}.',
-    'grade.goal.office.short': 'Cieľ: zákazník chcel aspoň {needRam} GB pamäte a {needSsd} úložiska, tento počítač má {ram} GB a {ssd}.',
-    'grade.goal.dead': 'Cieľ: počítač, ktorý sa nespustí, úlohu nesplní.',
-    'grade.budget.ok': 'Rozpočet: z {budget} € zostalo {left} €, zákazník ich dostane späť.',
-    'grade.budget.tight': 'Rozpočet: z {budget} € zostalo iba {left} €. Plný počet bodov je od {want} € (5 %).',
-    'grade.budget.goal': 'Rozpočet: z {budget} € zostalo {left} €. Ušetrené peniaze sa počítajú len do tej miery, do akej je splnený cieľ.',
+    'grade.perf.game': 'Výkon: hry približne {fps1080p} / {fps1440p} / {fps4k} FPS v rozlíšení 1080p / 1440p / 4K, {games} z {gamesMax} bodov (plný počet od {top1080p} / {top1440p} / {top4k} FPS). Pamäť {ram} GB, {mem} z {memMax} (plný počet od {ramTop} GB). Úložisko {ssd}, {sto} z {stoMax} (plný počet od {ssdTop}).',
+    'grade.perf.office': 'Výkon: bez grafickej karty sa nové hry nespustia, 0 z {gamesMax} bodov. Pamäť {ram} GB, {mem} z {memMax} (plný počet od {ramTop} GB). Úložisko {ssd}, {sto} z {stoMax} (plný počet od {ssdTop}).',
+    'grade.perf.dead': 'Výkon: počítač, ktorý sa nespustí, nemá žiadny.',
     'grade.time': 'Čas stavby: {min} min {sec} s.',
     'grade.verdict.dead': 'Tento počítač sa zatiaľ nespustí. Najprv opravte chyby z kontroly.',
     'grade.verdict.office': 'Kancelársky počítač: stačí na web, dokumenty a video, nie na hry.',
@@ -610,14 +580,14 @@ function memoryState(sticks, board) {
 const gameFps = (cpu, gpu, res) => Math.min(cpu.perf * FPS_PER_PERF.cpu, gpu.perf * FPS_PER_PERF[res]);
 
 // Build class and the FPS it reaches: the highest resolution where the card
-// alone gives 60 FPS, or the resolution a level asks for; the processor caps the result.
-// in: cpu, gpu – parts or undefined, res – resolution of the level's goal or undefined
+// alone gives 60 FPS; the processor caps the result.
+// in: cpu, gpu – parts or undefined
 // out: { cls: 'office'|'budget'|'1080p'|'1440p'|'4k', fps } | null without a processor
-function buildClass(cpu, gpu, res) {
+function buildClass(cpu, gpu) {
   if (!cpu) return null;
   if (!gpu) return { cls: 'office', fps: 0 };
-  const best = res ?? ['4k', '1440p', '1080p'].find(r => gpu.perf * FPS_PER_PERF[r] >= PLAYABLE_FPS);
-  return { cls: best ?? 'budget', fps: Math.round(gameFps(cpu, gpu, best ?? '1080p')) };
+  const res = ['4k', '1440p', '1080p'].find(r => gpu.perf * FPS_PER_PERF[r] >= PLAYABLE_FPS);
+  return { cls: res ?? 'budget', fps: Math.round(gameFps(cpu, gpu, res ?? '1080p')) };
 }
 
 // Money a build cost: everything that was ordered, unused parts included
@@ -729,25 +699,33 @@ export function checkBuild(build) {
 }
 
 // ============================================================
-// Build grade – 100 points.
+// Build grade – 100 points and a letter.
 // Free play: nine rows (compatibility, balance, power supply, cooling,
 // memory, storage, assembly, value for money, build time).
-// A level:   ten rows. Value for money is replaced by the goal (how close
-// the PC comes to what the customer asked for) and the budget (money
-// left over); compatibility, balance and assembly give fewer points.
+// A level:   nine rows on one scale for every level. Performance (what the
+// PC can do, against the best parts of the catalog) takes the place of
+// value for money and of the memory amount; compatibility, balance and
+// assembly give fewer points. A small budget cannot buy the performance,
+// so each level has its own best possible grade (see levels.js).
 // ============================================================
-const GRADES = [[95, 'A+'], [88, 'A'], [78, 'B'], [68, 'C'], [58, 'D'], [48, 'E'], [0, 'F']];
+const GRADES = [
+  [95, 'A+'], [90, 'A'], [86, 'A-'], [82, 'B+'], [78, 'B'], [74, 'B-'],
+  [70, 'C+'], [66, 'C'], [62, 'C-'], [58, 'D+'], [54, 'D'], [50, 'D-'], [0, 'F'],
+];
 const DEAD_PC_MAX = 40; // a PC that does not start cannot get more than an F
 
 // Most points of the rows whose weight depends on the kind of game
 const ROW_MAX = {
-  free: { compat: 20, balance: 15, assembly: 15 },
-  level: { compat: 10, balance: 10, assembly: 10, goal: 25, budget: 5 },
+  free: { compat: 20, balance: 15, memory: 10, assembly: 15 },
+  level: { compat: 10, balance: 5, memory: 5, assembly: 10 },
 };
-const FREE_NEED = { minRamGb: 32, minSsdGb: 1000 }; // amounts that give full points in free play
-const GOAL_FLOOR = 0.8; // share of the target FPS where the goal row starts to give points
-const SAVED_FULL = 0.05; // share of the budget left over that gives the full budget row
-const RES_TEXT = { '1080p': '1080p', '1440p': '1440p', '4k': '4K' };
+
+// Performance row of a level: FPS in new games that give all game points at each
+// resolution, and the points for the amounts of memory and storage (the first step reached)
+const GAME_POINTS = 30;
+const TOP_FPS = { '1080p': 220, '1440p': 200, '4k': 120 };
+const RAM_POINTS = [[64, 5], [32, 3], [16, 2], [8, 1]]; // [GB, points]
+const SSD_POINTS = [[2000, 5], [1000, 3], [500, 1]]; // [GB, points]
 
 // One row of the grade table; points are rounded and kept inside 0..max
 const row = (key, params, points, max) => ({ key, params, points: Math.round(clamp(points, 0, max)), max });
@@ -758,16 +736,13 @@ function gradeCompat(check, max) {
   return row(errors ? 'grade.compat.bad' : 'grade.compat.ok', { errors }, max - 5 * errors, max);
 }
 
-// CPU ↔ GPU balance (15, level 10).
+// CPU ↔ GPU balance (15, level 5).
 // bottleneck = share of the card's 1440p FPS the processor cannot prepare; 40 % loses all points
 // overkill   = share of the processor's FPS the card cannot draw even at 1080p;
 //              the first 35 % are free, the rest costs up to 60 % of the points
-// Without a card: full points, but none on a gaming level. A card on an office level: half.
-// in: cpu, gpu – parts or undefined, max – points, goal – of the level or undefined
-function gradeBalance(cpu, gpu, max, goal) {
+function gradeBalance(cpu, gpu, max) {
   if (!cpu || (!gpu && !cpu.igpu)) return row('grade.balance.none', {}, 0, max);
-  if (!gpu) return goal?.res ? row('grade.balance.noGpu', {}, 0, max) : row('grade.balance.igpu', {}, max, max);
-  if (goal && !goal.res) return row('grade.balance.office', { gpu: gpu.name }, max / 2, max);
+  if (!gpu) return row('grade.balance.igpu', {}, max, max);
   const cpuFps = cpu.perf * FPS_PER_PERF.cpu;
   const bottleneck = clamp(1 - cpuFps / (gpu.perf * FPS_PER_PERF['1440p']), 0, 1);
   const overkill = clamp(1 - (gpu.perf * FPS_PER_PERF['1080p']) / cpuFps, 0, 1);
@@ -806,28 +781,23 @@ function gradeCooling(build) {
   return row(cooler.tdp < cpu.watts ? 'grade.cooling.weak' : 'grade.cooling.ok', params, points, 10);
 }
 
-// Memory (10): amount – what the job needs 4, half of it 3, a quarter 1 (free play: 32 GB);
-// layout – dual channel in A2 + B2 (or four sticks) 6, other dual slots 5, three sticks 3, single channel 1
-// in: build, goal – of the level or undefined (then the text does not name a need)
-function gradeMemory(build, goal) {
+// Memory (10): amount – 32 GB 4, 16 GB 3, 8 GB 1; layout – dual channel in A2 + B2 (or four
+// sticks) 6, other dual slots 5, three sticks 3, single channel 1.
+// On a level (5) only the layout counts, on the same scale; the amount is part of the performance.
+// in: build, max – 10 or 5
+function gradeMemory(build, max) {
   const mem = memoryState(build.ram, build.board?.part);
-  if (mem.mode === 'none' || mem.mode === 'wrong') return row('grade.memory.none', {}, 0, 10);
-  const need = (goal ?? FREE_NEED).minRamGb;
-  const amount = mem.gb >= need ? 4 : mem.gb >= need / 2 ? 3 : mem.gb >= need / 4 ? 1 : 0;
+  if (mem.mode === 'none' || mem.mode === 'wrong') return row('grade.memory.none', {}, 0, max);
+  const amount = mem.gb >= 32 ? 4 : mem.gb >= 16 ? 3 : mem.gb >= 8 ? 1 : 0;
   const [key, layout] = { dual: ['ok', 6], slots: ['slots', 5], three: ['uneven', 3], same: ['single', 1], single: ['single', 1] }[mem.mode];
-  return goal
-    ? row(`grade.memory.${key}.need`, { gb: mem.gb, need }, amount + layout, 10)
-    : row('grade.memory.' + key, { gb: mem.gb }, amount + layout, 10);
+  const points = max === ROW_MAX.free.memory ? amount + layout : (max * layout) / 6;
+  return row('grade.memory.' + key, { gb: mem.gb }, points, max);
 }
 
-// Storage (5): the size the job needs 3 (smaller 2; free play: 1 TB) + PCIe 4.0 or newer 2 (3.0: 1)
-// in: ssd – part or undefined, goal – of the level or undefined (then the text does not name a need)
-function gradeStorage(ssd, goal) {
+// Storage (5): 1 TB or more 3 (smaller 2) + PCIe 4.0 or newer 2 (3.0: 1)
+function gradeStorage(ssd) {
   if (!ssd) return row('grade.storage.none', {}, 0, 5);
-  const need = (goal ?? FREE_NEED).minSsdGb;
-  const points = (ssd.gb >= need ? 3 : 2) + (ssd.gen >= 4 ? 2 : 1);
-  const params = { size: sizeText(ssd.gb), gen: ssd.gen };
-  return goal ? row('grade.storage.ok.need', { ...params, need: sizeText(need) }, points, 5) : row('grade.storage.ok', params, points, 5);
+  return row('grade.storage.ok', { size: sizeText(ssd.gb), gen: ssd.gen }, (ssd.gb >= 1000 ? 3 : 2) + (ssd.gen >= 4 ? 2 : 1), 5);
 }
 
 // Assembly quality (15, level 10): 40 % × share of screws that are in + 60 % × share of the other
@@ -857,51 +827,38 @@ function gradeValue(build) {
   return row('grade.value.game', { fpk, spent }, (10 * fpk) / 70, 10);
 }
 
-// Share of a level's goal that a processor and a graphics card reach, before the amounts
-// asked for: the estimated FPS at the level's resolution against the target FPS; the target
-// or more is 1, 80 % of it or less is 0, linear in between. An office level asks for no
-// FPS: 1. A gaming level without a card: 0.
-// in: cpu, gpu – parts (gpu may be missing), goal – of the level; out: 0..1
-function goalPerformance(cpu, gpu, goal) {
-  if (!goal.res) return 1;
-  if (!gpu) return 0;
-  return clamp((Math.round(gameFps(cpu, gpu, goal.res)) / goal.fps - GOAL_FLOOR) / (1 - GOAL_FLOOR), 0, 1);
+// Points of the first step an amount reaches. in: steps – [[amount, points]] from the top down, amount; out: points
+const stepPoints = (steps, amount) => steps.find(([from]) => amount >= from)?.[1] ?? 0;
+
+// Game points of a processor with a graphics card (30): the estimated FPS at 1080p, 1440p
+// and 4K, each against the FPS that is full points there, a third each. No card: 0.
+// in: cpu, gpu – parts or undefined; out: points
+function gamePoints(cpu, gpu) {
+  if (!cpu || !gpu) return 0;
+  const shares = Object.entries(TOP_FPS).map(([res, top]) => Math.min(1, gameFps(cpu, gpu, res) / top));
+  return Math.round((GAME_POINTS * shares.reduce((sum, share) => sum + share, 0)) / shares.length);
 }
 
-// Goal of a level (25): how close the PC comes to what the customer asked for.
-// performance = goalPerformance() of the processor and the card
-// amounts     = memory and storage against the amounts asked for, half each, by their share
-// points = 25 × performance × amounts; a PC that does not start gets nothing.
-// in: build, check – of the build, goal – { res, fps, minRamGb, minSsdGb }
-function gradeGoal(build, check, goal) {
-  const max = ROW_MAX.level.goal;
-  if (!check.passed) return row('grade.goal.dead', {}, 0, max);
+// Performance of a level (40): game points (30) + memory amount (5) + storage amount (5),
+// all against fixed top values, the same on every level. A PC that does not start gets nothing.
+// in: build, check – of the build
+function gradePerformance(build, check) {
+  const max = GAME_POINTS + RAM_POINTS[0][1] + SSD_POINTS[0][1];
+  if (!check.passed) return row('grade.perf.dead', {}, 0, max);
+  const cpu = build.cpu.part;
   const gpu = build.gpu?.part;
   const ram = memoryGb(build.ram);
   const ssd = build.ssd?.part.gb ?? 0;
-  const amounts = (Math.min(1, ram / goal.minRamGb) + Math.min(1, ssd / goal.minSsdGb)) / 2;
-  const asked = { ram, ssd: sizeText(ssd), needRam: goal.minRamGb, needSsd: sizeText(goal.minSsdGb) };
-  if (!goal.res) return row(amounts === 1 ? 'grade.goal.office.ok' : 'grade.goal.office.short', asked, max * amounts, max);
-  if (!gpu) return row('grade.goal.noGpu', { res: RES_TEXT[goal.res] }, 0, max);
-  const fps = Math.round(gameFps(build.cpu.part, gpu, goal.res));
-  const gpuFps = Math.round(gpu.perf * FPS_PER_PERF[goal.res]);
-  const performance = goalPerformance(build.cpu.part, gpu, goal);
-  const params = { ...asked, fps, gpuFps, res: RES_TEXT[goal.res], target: goal.fps, floor: Math.round(goal.fps * GOAL_FLOOR) };
-  const key = fps < goal.fps ? (fps < gpuFps ? 'cpu' : 'gpu') : amounts < 1 ? 'short' : 'ok';
-  return row('grade.goal.' + key, params, max * performance * amounts, max);
-}
-
-// Budget of a level (5): one point for every 1 % of the budget that is left over, times the
-// share of the goal row that was reached (a cheap PC that cannot do the job saves nothing).
-// Money counts everything that was ordered, unused parts included.
-// in: build, budget – EUR of the level, goalRow – row of gradeGoal()
-function gradeBudget(build, budget, goalRow) {
-  const max = ROW_MAX.level.budget;
-  const left = budget - moneySpent(build);
-  const saved = clamp(left / budget / SAVED_FULL, 0, 1);
-  const reached = goalRow.points / goalRow.max;
-  const key = reached < 1 ? 'grade.budget.goal' : saved < 1 ? 'grade.budget.tight' : 'grade.budget.ok';
-  return row(key, { left, budget, want: Math.ceil(budget * SAVED_FULL) }, max * saved * reached, max);
+  const points = { games: gamePoints(cpu, gpu), mem: stepPoints(RAM_POINTS, ram), sto: stepPoints(SSD_POINTS, ssd) };
+  const fps = Object.fromEntries(Object.keys(TOP_FPS).flatMap(res => [
+    ['fps' + res, gpu ? Math.round(gameFps(cpu, gpu, res)) : 0],
+    ['top' + res, TOP_FPS[res]],
+  ]));
+  const params = {
+    ...points, ...fps, ram, ssd: sizeText(ssd),
+    gamesMax: GAME_POINTS, memMax: RAM_POINTS[0][1], stoMax: SSD_POINTS[0][1], ramTop: RAM_POINTS[0][0], ssdTop: sizeText(SSD_POINTS[0][0]),
+  };
+  return row(gpu ? 'grade.perf.game' : 'grade.perf.office', params, points.games + points.mem + points.sto, max);
 }
 
 // Build time (5): up to 10 minutes is full, every further 3 minutes started costs a point
@@ -911,45 +868,40 @@ function gradeTime(seconds = 0) {
 }
 
 // Grades a build: the rows, their sum as the score, a letter and a one-line verdict
-// naming the build class with its estimated FPS. With a level the score measures how
-// good a PC was built for this money and this job, and the verdict names the FPS at
-// the resolution the level asks for.
-// in:  build – see ctx.getBuild(); level – { budget, goal } from levels.js, or nothing in free play
+// naming the build class with its estimated FPS. On a level the score says how good
+// the PC is on one scale for all levels; the budget of the level only limits what
+// can be bought, so it is not part of the grade.
+// in:  build – see ctx.getBuild(); level – entry of LEVELS (levels.js), or nothing in free play
 // out: { score, grade: 'A+'..'F', rows: [{ key, params, points, max }], verdict: { key, params } }
 export function gradeBuild(build, level) {
   const check = checkBuild(build);
   const cpu = build.cpu?.part;
   const gpu = build.gpu?.part;
-  const goal = level?.goal;
   const max = level ? ROW_MAX.level : ROW_MAX.free;
-  const goalRow = level && gradeGoal(build, check, goal);
   const rows = [
-    ...(level ? [goalRow, gradeBudget(build, level.budget, goalRow)] : []),
+    ...(level ? [gradePerformance(build, check)] : []),
     gradeCompat(check, max.compat),
-    gradeBalance(cpu, gpu, max.balance, goal),
+    gradeBalance(cpu, gpu, max.balance),
     gradePsu(cpu, gpu, build.psu?.part),
     gradeCooling(build),
-    gradeMemory(build, goal),
-    gradeStorage(build.ssd?.part, goal),
+    gradeMemory(build, max.memory),
+    gradeStorage(build.ssd?.part),
     gradeAssembly(build, max.assembly),
     ...(level ? [] : [gradeValue(build)]),
     gradeTime(build.seconds),
   ];
   const sum = rows.reduce((total, r) => total + r.points, 0);
   const score = check.passed ? sum : Math.min(sum, DEAD_PC_MAX);
-  const cls = buildClass(cpu, gpu, goal?.res);
+  const cls = buildClass(cpu, gpu);
   const verdict = check.passed && cls ? { key: 'grade.verdict.' + cls.cls, params: { fps: cls.fps } } : { key: 'grade.verdict.dead', params: {} };
   return { score, grade: GRADES.find(([min]) => score >= min)[1], rows, verdict };
 }
 
 // Most points any build around one processor and one graphics card can get on a level:
-// all 100, less what the pair itself loses in the goal, budget and balance rows. The
-// best-score search of levels.js skips the pairs that cannot beat a score it already has.
-// in: cpu, gpu – parts (gpu: null = integrated graphics), level; out: points
-export function gradeLimit(cpu, gpu, level) {
-  const max = ROW_MAX.level;
-  const goal = Math.round(max.goal * goalPerformance(cpu, gpu, level.goal));
-  const budget = Math.round((max.budget * goal) / max.goal);
-  const balance = gradeBalance(cpu, gpu, max.balance, level.goal).points;
-  return 100 - (max.goal - goal) - (max.budget - budget) - (max.balance - balance);
+// all 100, less what the pair itself loses in the game points and in the balance row.
+// The best-score search of levels.js skips the pairs that cannot beat a score it already has.
+// in: cpu, gpu – parts (gpu: null = integrated graphics); out: points
+export function gradeLimit(cpu, gpu) {
+  const balance = gradeBalance(cpu, gpu, ROW_MAX.level.balance);
+  return 100 - (GAME_POINTS - gamePoints(cpu, gpu)) - (balance.max - balance.points);
 }

@@ -1,7 +1,7 @@
 /*
  * PC Builder 3D – levels.js
- * The five levels of the game (a customer's order with a budget and a
- * goal) and the search for the best score each budget can reach.
+ * The five levels of the game (each one a budget) and the search for
+ * the best score each budget can reach.
  * Pure logic: no DOM, no three.js.
  * Author:  Andrii Kolomiiets
  * Version: 3.2, 2026-12-01
@@ -15,48 +15,43 @@ import { CATALOG, cableProblem, checkBuild, fitProblem, gradeBuild, gradeLimit }
 // ============================================================
 addMessages({
   en: {
-    'level.1.name': 'School PC',
-    'level.1.brief': 'A student needs a PC for homework, the web and video calls. No games, so the graphics built into a processor is enough. It must have at least 16 GB of memory and a 500 GB SSD.',
-    'level.2.name': 'First gaming PC',
-    'level.2.brief': 'A first gaming PC for a Full HD monitor: new games at 1080p with about 80 FPS, at least 16 GB of memory and a 1 TB SSD. Every euro counts.',
-    'level.3.name': '1440p gaming PC',
-    'level.3.brief': 'A gamer moves up to a 1440p monitor and wants about 110 FPS in new games, with 32 GB of memory and a 1 TB SSD.',
-    'level.4.name': '4K gaming PC',
-    'level.4.brief': 'A living-room PC for a 4K television: about 75 FPS in new games at 4K, 32 GB of memory and a 2 TB SSD.',
+    'level.1.name': 'Basic build',
+    'level.1.brief': 'Build the best PC you can for this money. It cannot be fast, so the grade will not climb high: make every euro and every screw count.',
+    'level.2.name': 'Entry level',
+    'level.2.brief': 'Build the best PC you can for this money. It is enough for a real graphics card, if the rest of the PC stays modest.',
+    'level.3.name': 'Mid-range',
+    'level.3.brief': 'Build the best PC you can for this money. A strong graphics card fits now: do not let a weak processor or a small power supply hold it back.',
+    'level.4.name': 'High-end',
+    'level.4.brief': 'Build the best PC you can for this money. High-end parts are within reach, but not all of them at once.',
     'level.5.name': 'Dream machine',
-    'level.5.brief': 'No compromises: 120 FPS at 4K, 64 GB of memory and a 2 TB SSD. The budget is big, but not big enough for the most expensive part in every category.',
+    'level.5.brief': 'Build the best PC you can for this money. The fastest graphics card fits, the most expensive part in every category does not.',
   },
   sk: {
-    'level.1.name': 'Školský počítač',
-    'level.1.brief': 'Študent potrebuje počítač na úlohy, web a videohovory. Hry nehráva, takže stačí grafika integrovaná v procesore. Počítač musí mať aspoň 16 GB pamäte a disk SSD s kapacitou 500 GB.',
-    'level.2.name': 'Prvý herný počítač',
-    'level.2.brief': 'Prvý herný počítač k monitoru Full HD: nové hry v rozlíšení 1080p pri približne 80 FPS, aspoň 16 GB pamäte a disk SSD s kapacitou 1 TB. Každé euro sa počíta.',
-    'level.3.name': 'Herný počítač na 1440p',
-    'level.3.brief': 'Hráč prechádza na monitor s rozlíšením 1440p a v nových hrách chce približne 110 FPS, k tomu 32 GB pamäte a disk SSD s kapacitou 1 TB.',
-    'level.4.name': 'Herný počítač na 4K',
-    'level.4.brief': 'Počítač do obývačky k 4K televízoru: približne 75 FPS v nových hrách v rozlíšení 4K, 32 GB pamäte a disk SSD s kapacitou 2 TB.',
+    'level.1.name': 'Základná zostava',
+    'level.1.brief': 'Postavte za tieto peniaze čo najlepší počítač. Rýchly nebude, preto známka vysoko nevystúpi: nech sa počíta každé euro a každá skrutka.',
+    'level.2.name': 'Nižšia trieda',
+    'level.2.brief': 'Postavte za tieto peniaze čo najlepší počítač. Na poriadnu grafickú kartu to stačí, ak zvyšok počítača zostane skromný.',
+    'level.3.name': 'Stredná trieda',
+    'level.3.brief': 'Postavte za tieto peniaze čo najlepší počítač. Zmestí sa už silná grafická karta: nedovoľte, aby ju brzdil slabý procesor alebo malý zdroj.',
+    'level.4.name': 'Vyššia trieda',
+    'level.4.brief': 'Postavte za tieto peniaze čo najlepší počítač. Diely najvyššej triedy sú na dosah, ale nie všetky naraz.',
     'level.5.name': 'Vysnívaný stroj',
-    'level.5.brief': 'Bez kompromisov: 120 FPS v rozlíšení 4K, 64 GB pamäte a disk SSD s kapacitou 2 TB. Rozpočet je veľký, no nie taký, aby stačil na najdrahší diel v každej kategórii.',
+    'level.5.brief': 'Postavte za tieto peniaze čo najlepší počítač. Najrýchlejšia grafická karta sa zmestí, najdrahší diel v každej kategórii už nie.',
   },
 });
 
 // ============================================================
 // Levels
-// budget = EUR the shop accepts in total
-// goal   = what the grade measures (see gradeBuild in parts.js):
-//          res / fps  – resolution and FPS in new games the customer asked for;
-//                       null on the office level, where no graphics card is needed
-//          minRamGb / minSsdGb – memory and storage the job needs
-// Budgets follow the catalog prices: the cheapest build that does the whole
-// job leaves 3–7 % of the money (the budget row asks for 5 %), the next
-// better graphics card does not fit.
+// A level is a budget: EUR the shop accepts in total. Every level is graded
+// on the same scale (gradeBuild in parts.js), so the budget decides how
+// high the grade can go; reaching that ceiling is the aim of the level.
 // ============================================================
 export const LEVELS = [
-  { id: 1, nameKey: 'level.1.name', briefKey: 'level.1.brief', budget: 680, goal: { res: null, fps: null, minRamGb: 16, minSsdGb: 500 } },
-  { id: 2, nameKey: 'level.2.name', briefKey: 'level.2.brief', budget: 900, goal: { res: '1080p', fps: 80, minRamGb: 16, minSsdGb: 1000 } },
-  { id: 3, nameKey: 'level.3.name', briefKey: 'level.3.brief', budget: 1480, goal: { res: '1440p', fps: 110, minRamGb: 32, minSsdGb: 1000 } },
-  { id: 4, nameKey: 'level.4.name', briefKey: 'level.4.brief', budget: 3000, goal: { res: '4k', fps: 75, minRamGb: 32, minSsdGb: 2000 } },
-  { id: 5, nameKey: 'level.5.name', briefKey: 'level.5.brief', budget: 7200, goal: { res: '4k', fps: 120, minRamGb: 64, minSsdGb: 2000 } },
+  { id: 1, nameKey: 'level.1.name', briefKey: 'level.1.brief', budget: 700 },
+  { id: 2, nameKey: 'level.2.name', briefKey: 'level.2.brief', budget: 1000 },
+  { id: 3, nameKey: 'level.3.name', briefKey: 'level.3.brief', budget: 1500 },
+  { id: 4, nameKey: 'level.4.name', briefKey: 'level.4.brief', budget: 3500 },
+  { id: 5, nameKey: 'level.5.name', briefKey: 'level.5.brief', budget: 7200 },
 ];
 
 // ============================================================
@@ -113,11 +108,11 @@ function perfectBuild({ board, cpu, cooler, ram, ssd, gpu, psu }) {
 
 // Every processor with every graphics it can show a picture with (a card, or null for its
 // integrated graphics) and the score limit of that pair, the highest limit first.
-// in: level – out: [{ cpu, gpu, limit }]
-function pairs(level) {
+// out: [{ cpu, gpu, limit }]
+function pairs() {
   const cards = fitting('gpu', {});
   return fitting('cpu', {})
-    .flatMap(cpu => [...(cpu.igpu ? [null] : []), ...cards].map(gpu => ({ cpu, gpu, limit: gradeLimit(cpu, gpu, level) })))
+    .flatMap(cpu => [...(cpu.igpu ? [null] : []), ...cards].map(gpu => ({ cpu, gpu, limit: gradeLimit(cpu, gpu) })))
     .sort((a, b) => b.limit - a.limit);
 }
 
@@ -162,7 +157,7 @@ function finish(level, platform, best) {
 // in: level – out: { score, grade, price, parts: [part id, ...] }
 function search(level) {
   let best = { ...NOTHING, score: -1 };
-  for (const pair of pairs(level)) {
+  for (const pair of pairs()) {
     if (pair.limit < best.score) break;
     for (const platform of platforms(pair, level.budget)) best = finish(level, platform, best);
   }
