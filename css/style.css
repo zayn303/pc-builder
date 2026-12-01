@@ -236,3 +236,6 @@ kbd {
   border-bottom: 1px solid var(--line);
 }
 #inset .inset-view { flex: 1; }
+
+/* ---------- lil-gui panel inside the 3D view ---------- */
+#viewport > .lil-gui.root { position: absolute; top: 8px; right: 8px; max-height: calc(100% - 16px); overflow-y: auto; z-index: 5; }

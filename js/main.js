@@ -523,7 +523,8 @@ function disposeObject(obj) {
   obj.traverse(o => {
     if (!o.isMesh) return;
     o.geometry.dispose();
-    for (const m of [o.material].flat()) {
+    // stdMaterial: the original kept by lighting.js while another model is shown
+    for (const m of new Set([o.material, o.userData.stdMaterial].flat().filter(Boolean))) {
       m.map?.dispose();
       m.dispose();
     }
@@ -576,7 +577,7 @@ function emit(name, ...args) {
   (listeners[name] ?? []).forEach(fn => fn(...args));
 }
 
-const gui = new GUI({ title: 'Scene settings' });
+const gui = new GUI({ title: 'Scene settings', container: viewport });
 gui.close();
 
 const ctx = {

@@ -40,7 +40,7 @@ export function initViews(ctx) {
   const { THREE, scene, camera, renderer, viewport, gui } = ctx;
   const canvas = renderer.domElement;
   const center = new THREE.Vector3(...CASE_CENTER);
-  const state = { inset: true, helper: true, mode: MODES[0], speed: 0.05 };
+  const state = { inset: true, helper: false, mode: MODES[0], speed: 0.05 };
   let pathT = 0;
 
   // ============================================================
