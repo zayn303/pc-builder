@@ -3,14 +3,51 @@
  * Multiple cameras (lesson L11): one canvas split into the main view and
  * an "Inspection camera" inset with scissor + viewport, an orthographic
  * camera on a CatmullRom path, a CameraHelper and the "Cameras" lil-gui folder.
+ * The inset can be hidden (its own button, the GUI checkbox, ctx.views):
+ * while hidden it is not rendered at all.
  * Author:  Andrii Kolomiiets
- * Version: 3.0, 2026-12-01
+ * Version: 3.1, 2026-12-01
  */
+import { addMessages, t, onLangChange } from './i18n.js';
+
+addMessages({
+  en: {
+    'view.title': 'Inspection camera',
+    'view.hide': 'Hide the inspection camera',
+    'view.mode.top': 'Top-down',
+    'view.mode.path': 'Orbit path',
+    'view.gui': 'Cameras',
+    'view.gui.fov': 'Main field of view',
+    'view.gui.near': 'Main near',
+    'view.gui.far': 'Main far',
+    'view.gui.inset': 'Inspection camera',
+    'view.gui.mode': 'Inspection mode',
+    'view.gui.zoom': 'Ortho zoom',
+    'view.gui.speed': 'Path speed',
+    'view.gui.helper': 'Camera helper',
+  },
+  sk: {
+    'view.title': 'Inšpekčná kamera',
+    'view.hide': 'Skryť inšpekčnú kameru',
+    'view.mode.top': 'Zhora',
+    'view.mode.path': 'Oblet po dráhe',
+    'view.gui': 'Kamery',
+    'view.gui.fov': 'Hlavná: zorný uhol',
+    'view.gui.near': 'Hlavná: blízka rovina',
+    'view.gui.far': 'Hlavná: vzdialená rovina',
+    'view.gui.inset': 'Inšpekčná kamera',
+    'view.gui.mode': 'Režim inšpekčnej kamery',
+    'view.gui.zoom': 'Ortografické priblíženie',
+    'view.gui.speed': 'Rýchlosť obletu',
+    'view.gui.helper': 'Pomocník kamery',
+  },
+});
 
 const CASE_CENTER = [0, 0.35, 0.8]; // middle of the case interior
 const HALF_HEIGHT = 1.8;            // half of the ortho view height at zoom 1
 const NOWHERE = new DOMRect(-1, -1, 0, 0);
-const MODES = ['Top-down', 'Orbit path'];
+const MODES = ['top', 'path'];      // inspection camera: straight from above | flying around the case
+const INSET_KEY = 'pcb-view-inset'; // localStorage: '0' while the player keeps the inset hidden
 
 // ============================================================
 // Keeps two camera properties apart for lil-gui: max >= min + minDif
@@ -35,30 +72,36 @@ class MinMaxGUIHelper {
   }
 }
 
-// in:  ctx – shared context from main.js; replaces ctx.render and ctx.mainViewRect
+// in:  ctx – shared context from main.js; replaces ctx.render and ctx.mainViewRect,
+//      sets ctx.views = { insetShown(), setInset(on) } and emits 'inset'(shown)
 export function initViews(ctx) {
-  const { THREE, scene, camera, renderer, viewport, gui } = ctx;
+  const { THREE, scene, camera, renderer, gui } = ctx;
   const canvas = renderer.domElement;
   const center = new THREE.Vector3(...CASE_CENTER);
-  const state = { inset: true, helper: false, mode: MODES[0], speed: 0.05 };
+  const state = { inset: localStorage.getItem(INSET_KEY) !== '0', helper: false, mode: MODES[0], speed: 0.05 };
   let pathT = 0;
 
   // ============================================================
-  // Inset element: frame with a title above the inspection view.
-  // It sits over the canvas and takes the pointer, so OrbitControls
-  // and part picking only react in the rest of the canvas.
+  // Inset element: frame with a title bar (hide button + title) above
+  // the inspection view. It sits over the canvas and takes the pointer,
+  // so OrbitControls and part picking only react in the rest of the canvas.
   // ============================================================
-  const inset = Object.assign(document.createElement('div'), { id: 'inset' });
-  const title = Object.assign(document.createElement('div'), { className: 'inset-title' });
+  const hideBtn = Object.assign(document.createElement('button'), { type: 'button', className: 'hide-btn' });
+  const title = document.createElement('span');
+  const bar = Object.assign(document.createElement('div'), { className: 'panel-bar' });
   const view = Object.assign(document.createElement('div'), { className: 'inset-view' });
-  inset.append(title, view);
-  viewport.append(inset);
+  const inset = Object.assign(document.createElement('div'), { id: 'inset' });
+  hideBtn.dataset.key = 'hide:inset';
+  hideBtn.addEventListener('click', () => setInset(false));
+  bar.append(hideBtn, title);
+  inset.append(bar, view);
+  ctx.ui.insetHost.append(inset); // ui.js keeps a place for it in the bottom-left column, under the legend
 
   let overInset = false;
   window.addEventListener('pointermove', e => (overInset = inset.contains(e.target)), true);
   // Main view is the whole canvas, except while the pointer is over the inset
   // out: DOMRect used by main.js to aim the raycaster (empty = outside the view)
-  ctx.mainViewRect = () => (overInset && !inset.hidden ? NOWHERE : canvas.getBoundingClientRect());
+  ctx.mainViewRect = () => (overInset && state.inset ? NOWHERE : canvas.getBoundingClientRect());
 
   // ============================================================
   // Inspection camera: orthographic, top-down or on a closed path
@@ -75,7 +118,7 @@ export function initViews(ctx) {
   // Places the inspection camera for the current mode
   // in:  dt – seconds since the last frame (moves along the path)
   function placeInspection(dt) {
-    if (state.mode === 'Top-down') {
+    if (state.mode === 'top') {
       inspectCam.position.set(center.x, 6, center.z);
       inspectCam.up.set(1, 0, 0); // long side of the case runs across the inset
     } else {
@@ -98,11 +141,24 @@ export function initViews(ctx) {
     helper.update();
   }
 
-  // Shows or hides the inset and its title
+  // Shows or hides the inset element and writes its texts in the current language
   function refreshInset() {
     inset.hidden = !state.inset;
-    title.textContent = `Inspection camera · ${state.mode}`;
+    title.textContent = `${t('view.title')} · ${t(`view.mode.${state.mode}`)}`;
+    hideBtn.title = t('view.hide');
+    hideBtn.setAttribute('aria-label', t('view.hide'));
   }
+
+  // Shows or hides the inset (a hidden inset is not rendered), remembers
+  // the choice and tells the other modules. in: on – true = shown
+  function setInset(on) {
+    state.inset = on;
+    localStorage.setItem(INSET_KEY, on ? '1' : '0');
+    refreshInset();
+    insetBox.updateDisplay();
+    ctx.emit('inset', on);
+  }
+  ctx.views = { insetShown: () => state.inset, setInset };
 
   ctx.on('update', dt => state.inset && placeInspection(dt));
 
@@ -142,19 +198,32 @@ export function initViews(ctx) {
   };
 
   // ============================================================
-  // GUI folder "Cameras"
+  // GUI folder "Cameras", built again in the new language when it changes
   // ============================================================
-  const folder = gui.addFolder('Cameras');
+  const folder = gui.addFolder('');
   const updateMain = () => camera.updateProjectionMatrix();
   const mainNearFar = new MinMaxGUIHelper(camera, 'near', 'far', 0.1);
-  folder.add(camera, 'fov', 10, 100, 1).name('Main fov').onChange(updateMain);
-  folder.add(mainNearFar, 'min', 0.01, 10, 0.01).name('Main near').listen().onChange(updateMain);
-  folder.add(mainNearFar, 'max', 1, 200, 0.1).name('Main far').listen().onChange(updateMain);
-  folder.add(state, 'inset').name('Inspection inset').onChange(refreshInset);
-  folder.add(state, 'mode', MODES).name('Inspection mode').onChange(refreshInset);
-  folder.add(inspectCam, 'zoom', 0.5, 4, 0.05).name('Ortho zoom').onChange(() => inspectCam.updateProjectionMatrix());
-  folder.add(state, 'speed', 0, 0.3, 0.01).name('Path speed');
-  folder.add(state, 'helper').name('Camera helper');
+  let insetBox; // checkbox of the inset, kept in step by setInset()
 
+  // Fills the folder with its controllers, named in the current language
+  function buildFolder() {
+    folder.controllersRecursive().forEach(controller => controller.destroy());
+    folder.title(t('view.gui'));
+    folder.add(camera, 'fov', 10, 100, 1).name(t('view.gui.fov')).onChange(updateMain);
+    folder.add(mainNearFar, 'min', 0.01, 10, 0.01).name(t('view.gui.near')).listen().onChange(updateMain);
+    folder.add(mainNearFar, 'max', 1, 200, 0.1).name(t('view.gui.far')).listen().onChange(updateMain);
+    insetBox = folder.add(state, 'inset').name(t('view.gui.inset')).onChange(setInset);
+    folder.add(state, 'mode', Object.fromEntries(MODES.map(mode => [t(`view.mode.${mode}`), mode]))).name(t('view.gui.mode')).onChange(refreshInset);
+    folder.add(inspectCam, 'zoom', 0.5, 4, 0.05).name(t('view.gui.zoom')).onChange(() => inspectCam.updateProjectionMatrix());
+    folder.add(state, 'speed', 0, 0.3, 0.01).name(t('view.gui.speed'));
+    folder.add(state, 'helper').name(t('view.gui.helper'));
+  }
+
+  onLangChange(() => {
+    buildFolder();
+    refreshInset();
+  });
+  buildFolder();
   refreshInset();
+  ctx.emit('inset', state.inset);
 }

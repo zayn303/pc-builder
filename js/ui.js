@@ -1,14 +1,16 @@
 /*
  * PC Builder 3D – ui.js
  * The whole HTML interface, floating over the full-window 3D view:
- * dock, draggable windows (shop, tasks, check, grade), toasts, objective
- * hint, controls legend, tooltip, the About / splash screen and the
- * confirm dialog.
+ * start menu with the levels, gear menu (top right), budget line, draggable
+ * windows (shop, tasks, check, grade), toasts, objective hint, the
+ * bottom-left column (controls legend, place of the inspection inset, chips
+ * that reopen hidden panels), tooltip, the About and the confirm dialog.
  * Author:  Andrii Kolomiiets
- * Version: 3.0, 2026-12-01
+ * Version: 3.1, 2026-12-01
  */
 import { addMessages, t, getLang, setLang, onLangChange } from './i18n.js';
-import { CATEGORIES, CATALOG, partSpec, checkBuild } from './parts.js';
+import { CATEGORIES, CATALOG, FILTERS, matchesFilter, partSpec, checkBuild } from './parts.js';
+import { LEVELS, bestScore } from './levels.js';
 
 // ============================================================
 // Texts. "[...]" in a controls line is drawn as a key cap.
@@ -17,47 +19,64 @@ addMessages({
   en: {
     'ui.title': 'PC Builder 3D',
     'ui.close': 'Close',
-    'ui.dock': 'Main menu',
-    'ui.dock.shop': 'Shop',
-    'ui.dock.tasks': 'Tasks',
-    'ui.dock.check': 'Check',
-    'ui.dock.power': 'Power',
-    'ui.dock.powerOff': 'Turn off',
-    'ui.dock.camera': 'Camera',
-    'ui.dock.settings': 'Settings',
-    'ui.dock.sound': 'Sound',
-    'ui.dock.muted': 'Muted',
-    'ui.dock.keys': 'Controls',
-    'ui.dock.lang': 'Language',
-    'ui.dock.reset': 'Reset',
-    'ui.dock.about': 'About',
+    'ui.menu': 'Settings',
+    'ui.menu.lang': 'Language',
+    'ui.menu.sound': 'Sound',
+    'ui.menu.scene': 'Scene settings',
+    'ui.menu.tasks': 'Tasks',
+    'ui.menu.restart': 'Restart level',
+    'ui.menu.giveup': 'Give up',
+    'ui.menu.about': 'About',
+    'ui.start.lead': 'Five customers, five budgets. Pick a level, order the parts on the tablet and build the PC. The better the build suits the customer and the budget, the better the grade.',
+    'ui.start.level': 'Level {n}',
+    'ui.start.budget': 'Budget',
+    'ui.start.yours': 'Your best',
+    'ui.start.none': 'not played',
+    'ui.start.possible': 'Best possible',
+    'ui.start.how': 'How to play',
+    'ui.budget.of': 'of {budget}',
+    'ui.chips': 'Hidden panels',
+    'ui.chip.open': 'Open',
+    'ui.chip.show': 'Open: {name}',
+    'ui.chip.inset': 'Inspection camera',
+    'ui.chip.legend': 'Controls',
     'ui.shop.title': 'Parts shop',
-    'ui.shop.all': 'All',
     'ui.shop.owned': 'Owned {n}×',
     'ui.shop.add': 'Add {name} to the cart',
     'ui.shop.less': 'Take one {name} out of the cart',
+    'ui.shop.clear': 'Clear filters',
+    'ui.shop.shown': '{n} of {all}',
+    'ui.shop.noMatch': 'No part matches these filters.',
     'ui.shop.cart': 'Cart',
     'ui.shop.empty': 'The cart is empty. Add parts with the + button.',
     'ui.shop.total': 'Total',
-    'ui.shop.spent': 'Spent so far',
+    'ui.shop.left': 'Budget left',
+    'ui.shop.over': '{sum} over the budget',
     'ui.shop.order': 'Order',
     'ui.shop.ordered': 'Order for {sum} placed. The delivery box arrives on the side table.',
     'ui.tasks.title': 'Tasks',
     'ui.tasks.progress': '{done} of {all} done',
     'ui.tasks.allDone': 'All tasks done',
     'ui.check.title': 'Build check',
-    'ui.check.pass': 'The build can start. Press Power.',
+    'ui.check.pass': 'The build can start. Click the power button on the case.',
     'ui.check.fail.one': '{n} problem to fix before the PC can start.',
     'ui.check.fail.other': '{n} problems to fix before the PC can start.',
     'ui.grade.title': 'Build grade',
     'ui.grade.score': 'points out of 100',
-    'ui.grade.again': 'Build another',
-    'ui.confirm.title': 'Start a new build?',
-    'ui.confirm.text': 'All parts, cables and your progress will be removed. This cannot be undone.',
-    'ui.confirm.yes': 'Remove everything',
+    'ui.grade.best': 'Best possible on this level: {score} ({grade})',
+    'ui.grade.newBest': 'New best!',
+    'ui.grade.again': 'Try again',
+    'ui.grade.next': 'Next level',
+    'ui.grade.menu': 'Level menu',
+    'ui.confirm.restart.title': 'Restart this level?',
+    'ui.confirm.restart.text': 'All parts, cables and your progress on this level will be removed, and the whole budget comes back.',
+    'ui.confirm.restart.yes': 'Restart level',
+    'ui.confirm.giveup.title': 'Give up this level?',
+    'ui.confirm.giveup.text': 'The build is thrown away and you go back to the level menu. Your best result so far is kept.',
+    'ui.confirm.giveup.yes': 'Give up',
     'ui.confirm.no': 'Cancel',
     'ui.about.eyebrow': 'Semester project · Počítačová grafika',
-    'ui.about.intro': 'Build a working computer: order parts in the shop, unpack the delivery, put the parts into the case, screw them down, plug in the cables and turn the PC on. At the end the build gets a grade.',
+    'ui.about.intro': 'Every level is a customer with a budget. Order parts on the tablet, unpack the delivery, put the parts into the case, screw them down, plug in the cables and press the power button on the case. Careful: the shop also sells parts that do not fit together. The running PC gets a grade: aim for the best one the budget allows.',
     'ui.about.author': 'Author',
     'ui.about.author.v': 'Andrii Kolomiiets',
     'ui.about.dept': 'Department',
@@ -67,112 +86,123 @@ addMessages({
     'ui.about.year': 'School year',
     'ui.about.year.v': '2026/2027',
     'ui.about.controls': 'Controls',
-    'ui.about.c.orbit': '[Left drag] rotates the view, [Wheel] zooms, [Right drag] moves the view',
-    'ui.about.c.box': '[Click] the delivery box to unpack it',
-    'ui.about.c.carry': '[Click] a part to pick it up, then [Click] a highlighted slot to put it in',
-    'ui.about.c.manual': '[Click] screws, the socket lever, thermal paste, cables and the PSU switch to do each step by hand',
-    'ui.about.c.fly': '[C] switches between the orbit and the free camera: [W A S D] move, [Q] [E] go down / up, hold the [Right mouse button] to look around',
-    'ui.about.c.esc': '[Esc] puts back the part you hold or closes the top window; windows move by their title bar',
-    'ui.about.c.settings': '[Settings] opens the scene panel (lights, materials, shadows, cameras, fog), [H] hides the controls legend',
-    'ui.keys.pick': 'Pick up a part',
-    'ui.keys.ring': 'Glowing ring: screw, lever, paste, switch',
-    'ui.keys.plug': 'Grab a cable plug',
-    'ui.keys.install': 'Put into a green slot',
-    'ui.keys.putDown': 'Put down on the table',
-    'ui.keys.putBack': 'Put back',
-    'ui.keys.connect': 'Plug into the glowing port',
-    'ui.keys.dropCable': 'Drop the cable',
-    'ui.keys.running': 'The PC is on: turn it off to change parts',
-    'ui.keys.rotate': 'Rotate the view',
-    'ui.keys.pan': 'Pan',
-    'ui.keys.zoom': 'Zoom',
-    'ui.keys.move': 'Move the view',
-    'ui.keys.free': 'Free camera',
-    'ui.keys.look': 'Look around',
-    'ui.keys.fly': 'Fly',
-    'ui.keys.updown': 'Down / up',
-    'ui.keys.orbit': 'Orbit camera',
-    'ui.keys.hide': 'Hide controls',
-    'ui.about.start': 'Start building',
-    'ui.about.continue': 'Continue',
+    'ui.about.c.shop': '[Click] the tablet on the white side table to open the shop; after the order [Click] the delivery box to unpack it',
+    'ui.about.c.carry': '[Click] a part to pick it up, then [Click] a highlighted slot to put it in; a part that does not fit is refused',
+    'ui.about.c.tools': 'Pick up the screwdriver or the thermal paste first, then [Click] the screws or the processor; the socket lever, the cable plugs and the switch of the power supply are clicked directly',
+    'ui.about.c.power': '[Click] the power button on the case to start the PC; if something is wrong, the build check opens',
+    'ui.about.c.view': '[Drag] rotates the view, [Right drag] pans, [Wheel] zooms; [W A S D] or holding the [Wheel] moves the view',
+    'ui.about.c.fly': '[C] switches to the free camera: [W A S D] fly, [Q] [E] go down / up, hold the [Right mouse button] to look around',
+    'ui.about.c.esc': '[Esc] puts back what you hold or closes the top window; windows move by their title bar',
+    'ui.about.c.panels': 'The gear in the top right corner: language, sound, scene settings (lights, materials, shadows, cameras, fog), tasks, restarting the level and giving up. [H] hides the controls; hidden panels come back from the bottom left corner',
+    'ui.keys.title': 'Controls',
+    'ui.keys.hide': 'Hide the controls (H)',
+    'ui.keys.idle': '[Click] a part, a tool or a cable to pick it up',
+    'ui.keys.running': 'The PC is on: [Click] its power button to turn it off',
+    'ui.keys.carry': '[Click] a green slot to put the part in',
+    'ui.keys.carryEsc': '[Esc] puts it back on the table',
+    'ui.keys.screwdriver': '[Click] a screw to tighten it',
+    'ui.keys.paste': '[Click] the processor to put the paste on',
+    'ui.keys.toolEsc': '[Esc] puts the tool back',
+    'ui.keys.cable': '[Click] the glowing socket to plug the cable in',
+    'ui.keys.cableEsc': '[Esc] drops the cable',
+    'ui.keys.move': '[W A S D] or hold the [Wheel]: move the view',
+    'ui.keys.orbit': '[Drag] rotate · [Right drag] pan · [Wheel] zoom',
+    'ui.keys.fly': '[W A S D] or hold the [Wheel]: fly · [Q] [E] down / up',
+    'ui.keys.look': '[Right drag] look around',
+    'ui.keys.toFree': '[C] free camera',
+    'ui.keys.toOrbit': '[C] back to the orbit camera',
   },
   sk: {
     'ui.close': 'Zavrieť',
-    'ui.dock': 'Hlavná ponuka',
-    'ui.dock.shop': 'Obchod',
-    'ui.dock.tasks': 'Úlohy',
-    'ui.dock.check': 'Kontrola',
-    'ui.dock.power': 'Zapnúť',
-    'ui.dock.powerOff': 'Vypnúť',
-    'ui.dock.camera': 'Kamera',
-    'ui.dock.settings': 'Nastavenia',
-    'ui.dock.sound': 'Zvuk',
-    'ui.dock.muted': 'Stlmené',
-    'ui.dock.keys': 'Ovládanie',
-    'ui.dock.lang': 'Jazyk',
-    'ui.dock.reset': 'Odznova',
-    'ui.dock.about': 'O hre',
+    'ui.menu': 'Nastavenia',
+    'ui.menu.lang': 'Jazyk',
+    'ui.menu.sound': 'Zvuk',
+    'ui.menu.scene': 'Nastavenia scény',
+    'ui.menu.tasks': 'Úlohy',
+    'ui.menu.restart': 'Reštartovať úroveň',
+    'ui.menu.giveup': 'Vzdať sa',
+    'ui.menu.about': 'O hre',
+    'ui.start.lead': 'Päť zákazníkov, päť rozpočtov. Vyberte si úroveň, objednajte diely na tablete a poskladajte počítač. Čím lepšie zostava vyhovuje zákazníkovi a rozpočtu, tým lepšia známka.',
+    'ui.start.level': 'Úroveň {n}',
+    'ui.start.budget': 'Rozpočet',
+    'ui.start.yours': 'Váš rekord',
+    'ui.start.none': 'nehrané',
+    'ui.start.possible': 'Možné maximum',
+    'ui.start.how': 'Ako hrať',
+    'ui.budget.of': 'z {budget}',
+    'ui.chips': 'Skryté panely',
+    'ui.chip.open': 'Otvoriť',
+    'ui.chip.show': 'Otvoriť: {name}',
+    'ui.chip.inset': 'Inšpekčná kamera',
+    'ui.chip.legend': 'Ovládanie',
     'ui.shop.title': 'Obchod s dielmi',
-    'ui.shop.all': 'Všetko',
     'ui.shop.owned': 'Kúpené {n}×',
     'ui.shop.add': 'Pridať {name} do košíka',
     'ui.shop.less': 'Odobrať jeden kus {name} z košíka',
+    'ui.shop.clear': 'Zrušiť filtre',
+    'ui.shop.shown': '{n} z {all}',
+    'ui.shop.noMatch': 'Týmto filtrom nevyhovuje žiadny diel.',
     'ui.shop.cart': 'Košík',
     'ui.shop.empty': 'Košík je prázdny. Diely pridáte tlačidlom +.',
     'ui.shop.total': 'Spolu',
-    'ui.shop.spent': 'Doteraz minuté',
+    'ui.shop.left': 'Zostatok rozpočtu',
+    'ui.shop.over': '{sum} nad rozpočet',
     'ui.shop.order': 'Objednať',
     'ui.shop.ordered': 'Objednávka za {sum} je odoslaná. Balík príde na bočný stolík.',
     'ui.tasks.title': 'Úlohy',
     'ui.tasks.progress': 'Hotovo {done} z {all}',
     'ui.tasks.allDone': 'Všetky úlohy sú hotové',
     'ui.check.title': 'Kontrola zostavy',
-    'ui.check.pass': 'Zostava sa dá spustiť. Stlačte Zapnúť.',
+    'ui.check.pass': 'Zostava sa dá spustiť. Kliknite na tlačidlo napájania na skrinke.',
     'ui.check.fail.one': 'Pred spustením počítača treba opraviť {n} problém.',
     'ui.check.fail.few': 'Pred spustením počítača treba opraviť {n} problémy.',
     'ui.check.fail.other': 'Pred spustením počítača treba opraviť {n} problémov.',
     'ui.grade.title': 'Hodnotenie zostavy',
     'ui.grade.score': 'bodov zo 100',
-    'ui.grade.again': 'Postaviť ďalší',
-    'ui.confirm.title': 'Začať novú zostavu?',
-    'ui.confirm.text': 'Všetky diely, káble aj váš postup sa odstránia. Tento krok sa nedá vrátiť späť.',
-    'ui.confirm.yes': 'Odstrániť všetko',
+    'ui.grade.best': 'Najlepší možný výsledok v tejto úrovni: {score} ({grade})',
+    'ui.grade.newBest': 'Nový rekord!',
+    'ui.grade.again': 'Skúsiť znova',
+    'ui.grade.next': 'Ďalšia úroveň',
+    'ui.grade.menu': 'Ponuka úrovní',
+    'ui.confirm.restart.title': 'Reštartovať túto úroveň?',
+    'ui.confirm.restart.text': 'Všetky diely, káble aj váš postup v tejto úrovni sa odstránia a rozpočet sa vráti v plnej výške.',
+    'ui.confirm.restart.yes': 'Reštartovať úroveň',
+    'ui.confirm.giveup.title': 'Vzdať túto úroveň?',
+    'ui.confirm.giveup.text': 'Zostava sa zahodí a vrátite sa do ponuky úrovní. Váš doterajší najlepší výsledok zostane uložený.',
+    'ui.confirm.giveup.yes': 'Vzdať sa',
     'ui.confirm.no': 'Zrušiť',
     'ui.about.eyebrow': 'Semestrálny projekt · Počítačová grafika',
-    'ui.about.intro': 'Poskladajte funkčný počítač: objednajte diely v obchode, rozbaľte zásielku, vložte diely do skrinky, priskrutkujte ich, zapojte káble a počítač zapnite. Na konci dostane zostava známku.',
+    'ui.about.intro': 'Každá úroveň je zákazník s rozpočtom. Objednajte diely na tablete, rozbaľte zásielku, vložte diely do skrinky, priskrutkujte ich, zapojte káble a stlačte tlačidlo napájania na skrinke. Pozor: v obchode sú aj diely, ktoré k sebe nepasujú. Bežiaci počítač dostane známku: usilujte sa o najlepšiu, akú rozpočet dovolí.',
     'ui.about.author': 'Autor',
     'ui.about.dept': 'Katedra',
     'ui.about.course': 'Predmet',
     'ui.about.year': 'Školský rok',
     'ui.about.controls': 'Ovládanie',
-    'ui.about.c.orbit': '[Ťahanie ľavým tlačidlom] otáča pohľad, [Koliesko] približuje, [Ťahanie pravým tlačidlom] posúva pohľad',
-    'ui.about.c.box': '[Kliknutie] na doručený balík ho rozbalí',
-    'ui.about.c.carry': '[Kliknutie] na diel ho zdvihne, [Kliknutie] na zvýraznený slot ho vloží',
-    'ui.about.c.manual': '[Kliknutie] na skrutky, páčku pätice, teplovodivú pastu, káble a vypínač zdroja vykoná každý krok ručne',
-    'ui.about.c.fly': '[C] prepína medzi orbitálnou a voľnou kamerou: [W A S D] pohyb, [Q] [E] dole / hore, podržaním [Pravého tlačidla myši] sa rozhliadate',
-    'ui.about.c.esc': '[Esc] vráti držaný diel späť alebo zavrie vrchné okno; okná sa presúvajú za záhlavie',
-    'ui.about.c.settings': '[Nastavenia] otvoria panel scény (svetlá, materiály, tiene, kamery, hmla), [H] skryje prehľad ovládania',
-    'ui.keys.pick': 'Zdvihnúť diel',
-    'ui.keys.ring': 'Svietiaci krúžok: skrutka, páčka, pasta, vypínač',
-    'ui.keys.plug': 'Chytiť konektor kábla',
-    'ui.keys.install': 'Vložiť do zeleného slotu',
-    'ui.keys.putDown': 'Položiť na stôl',
-    'ui.keys.putBack': 'Vrátiť späť',
-    'ui.keys.connect': 'Zapojiť do svietiaceho konektora',
-    'ui.keys.dropCable': 'Pustiť kábel',
-    'ui.keys.running': 'Počítač beží: pred výmenou dielov ho vypnite',
-    'ui.keys.rotate': 'Otáčať pohľad',
-    'ui.keys.pan': 'Posúvať',
-    'ui.keys.zoom': 'Priblížiť / oddialiť',
-    'ui.keys.move': 'Pohyb pohľadu',
-    'ui.keys.free': 'Voľná kamera',
-    'ui.keys.look': 'Rozhliadať sa',
-    'ui.keys.fly': 'Lietať',
-    'ui.keys.updown': 'Dole / hore',
-    'ui.keys.orbit': 'Orbitálna kamera',
-    'ui.keys.hide': 'Skryť ovládanie',
-    'ui.about.start': 'Začať stavať',
-    'ui.about.continue': 'Pokračovať',
+    'ui.about.c.shop': '[Kliknutie] na tablet na bielom bočnom stolíku otvorí obchod; po objednaní [Kliknutie] na doručený balík ho rozbalí',
+    'ui.about.c.carry': '[Kliknutie] na diel ho zdvihne, [Kliknutie] na zvýraznený slot ho vloží; diel, ktorý nepasuje, sa vložiť nedá',
+    'ui.about.c.tools': 'Skrutkovač alebo teplovodivú pastu najprv zdvihnite, potom [Kliknutie] na skrutky alebo na procesor; páčka pätice, konektory káblov a vypínač zdroja sa ovládajú priamo kliknutím',
+    'ui.about.c.power': '[Kliknutie] na tlačidlo napájania na skrinke spustí počítač; ak niečo nie je v poriadku, otvorí sa kontrola zostavy',
+    'ui.about.c.view': '[Ťahanie] otáča pohľad, [Ťahanie pravým tlačidlom] ho posúva, [Koliesko] približuje; [W A S D] alebo držané [Koliesko] pohľad presúva',
+    'ui.about.c.fly': '[C] prepína na voľnú kameru: [W A S D] let, [Q] [E] dole / hore, podržaním [Pravého tlačidla myši] sa rozhliadate',
+    'ui.about.c.esc': '[Esc] vráti to, čo držíte, alebo zavrie vrchné okno; okná sa presúvajú za záhlavie',
+    'ui.about.c.panels': 'Ozubené koliesko vpravo hore: jazyk, zvuk, nastavenia scény (svetlá, materiály, tiene, kamery, hmla), úlohy, reštart úrovne a vzdanie sa. [H] skryje ovládanie; skryté panely sa vrátia kliknutím vľavo dole',
+    'ui.keys.title': 'Ovládanie',
+    'ui.keys.hide': 'Skryť ovládanie (H)',
+    'ui.keys.idle': '[Klik] na diel, nástroj alebo kábel ho zdvihne',
+    'ui.keys.running': 'Počítač beží: [Klik] na jeho tlačidlo napájania ho vypne',
+    'ui.keys.carry': '[Klik] na zelený slot vloží diel',
+    'ui.keys.carryEsc': '[Esc] ho vráti na stôl',
+    'ui.keys.screwdriver': '[Klik] na skrutku ju dotiahne',
+    'ui.keys.paste': '[Klik] na procesor nanesie pastu',
+    'ui.keys.toolEsc': '[Esc] vráti nástroj späť',
+    'ui.keys.cable': '[Klik] na svietiaci konektor zapojí kábel',
+    'ui.keys.cableEsc': '[Esc] pustí kábel',
+    'ui.keys.move': '[W A S D] alebo držané [Koliesko]: posun pohľadu',
+    'ui.keys.orbit': '[Ťahanie] otáčanie · [Ťahanie pravým] posun · [Koliesko] priblíženie',
+    'ui.keys.fly': '[W A S D] alebo držané [Koliesko]: let · [Q] [E] dole / hore',
+    'ui.keys.look': '[Ťahanie pravým] rozhliadanie',
+    'ui.keys.toFree': '[C] voľná kamera',
+    'ui.keys.toOrbit': '[C] späť na orbitálnu kameru',
   },
 });
 
@@ -181,16 +211,21 @@ addMessages({
 // ============================================================
 // Inline icons: 24 × 24, drawn with the text colour
 const ICONS = {
-  shop: '<path d="M3 4h2.2l2.3 10.5h9.8L19.5 7H6.4"/><circle cx="9" cy="18.5" r="1.4"/><circle cx="16.5" cy="18.5" r="1.4"/>',
-  tasks: '<path d="M4 6.5 5.5 8 8 5.5M4 12.5 5.5 14 8 11.5M4 18.5 5.5 20 8 17.5M11.5 7H20M11.5 13H20M11.5 19H20"/>',
-  check: '<path d="M12 3l7 3v5.5c0 4.3-2.9 7.6-7 9.5-4.1-1.9-7-5.2-7-9.5V6l7-3z"/><path d="M8.8 12.2l2.3 2.3 4.2-4.6"/>',
-  power: '<path d="M12 3.5v8"/><path d="M7.2 6.6a7.5 7.5 0 1 0 9.6 0"/>',
-  camera: '<rect x="3" y="7" width="12" height="10" rx="2"/><path d="M15 10.5l6-3v9l-6-3"/>',
-  settings: '<path d="M4 7h9M17 7h3M4 12h3M11 12h9M4 17h11M19 17h1"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="17" r="2"/>',
+  gear: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>',
+  lang: '<circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.6 2.4 2.6 14.6 0 17M12 3.5c-2.6 2.4-2.6 14.6 0 17"/>',
   sound: '<path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5H4z"/><path d="M15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a7.8 7.8 0 0 1 0 11"/>',
   muted: '<path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5H4z"/><path d="M16 9.5l5 5M21 9.5l-5 5"/>',
-  reset: '<path d="M4.5 12a7.5 7.5 0 1 0 2.4-5.5"/><path d="M4 4.5V9h4.5"/>',
-  info: '<circle cx="12" cy="12" r="8.5"/><path d="M12 11v5.5M12 7.6v.4"/>',
+  scene: '<path d="M4 7h9M17 7h3M4 12h3M11 12h9M4 17h11M19 17h1"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="17" r="2"/>',
+  tasks: '<path d="M4 6.5 5.5 8 8 5.5M4 12.5 5.5 14 8 11.5M4 18.5 5.5 20 8 17.5M11.5 7H20M11.5 13H20M11.5 19H20"/>',
+  restart: '<path d="M4.5 12a7.5 7.5 0 1 0 2.4-5.5"/><path d="M4 4.5V9h4.5"/>',
+  giveup: '<path d="M5.5 21V4M5.5 4.5h12l-2.5 4 2.5 4h-12"/>',
+  about: '<circle cx="12" cy="12" r="8.5"/><path d="M12 11v5.5M12 7.6v.4"/>',
+  shop: '<path d="M3 4h2.2l2.3 10.5h9.8L19.5 7H6.4"/><circle cx="9" cy="18.5" r="1.4"/><circle cx="16.5" cy="18.5" r="1.4"/>',
+  check: '<path d="M12 3l7 3v5.5c0 4.3-2.9 7.6-7 9.5-4.1-1.9-7-5.2-7-9.5V6l7-3z"/><path d="M8.8 12.2l2.3 2.3 4.2-4.6"/>',
+  grade: '<circle cx="12" cy="9.5" r="5.5"/><path d="M8.6 14.2 7 21l5-2.6 5 2.6-1.6-6.8"/>',
+  inset: '<rect x="3" y="7" width="12" height="10" rx="2"/><path d="M15 10.5l6-3v9l-6-3"/>',
+  legend: '<rect x="2.5" y="6" width="19" height="12" rx="2.5"/><path d="M6.5 10h.01M10.2 10h.01M13.8 10h.01M17.5 10h.01M7.5 14h9"/>',
+  part: '<path d="M12 3.5l7.5 4.2v8.6L12 20.5l-7.5-4.2V7.7L12 3.5z"/><path d="M4.5 7.7 12 12l7.5-4.3M12 12v8.5"/>',
   ok: '<circle cx="12" cy="12" r="8.5"/><path d="M8.3 12.3l2.5 2.5 4.9-5.3"/>',
   warn: '<path d="M12 4l9 15.5H3L12 4z"/><path d="M12 10v4.5M12 17v.3"/>',
   error: '<circle cx="12" cy="12" r="8.5"/><path d="M9 9l6 6M15 9l-6 6"/>',
@@ -199,29 +234,24 @@ const ICONS = {
   plus: '<path d="M12 6v12M6 12h12"/>',
   minus: '<path d="M6 12h12"/>',
 };
-ICONS.about = ICONS.info;
-ICONS.keys = '<rect x="2.5" y="6" width="19" height="12" rx="2.5"/><path d="M6.5 10h.01M10.2 10h.01M13.8 10h.01M17.5 10h.01M7.5 14h9"/>';
+ICONS.info = ICONS.about;
 
-// Mouse pictures of the controls legend (16 × 22): what is drawn inside the body, the used part has class "on"
-const MOUSE = {
-  lmb: '<path class="on" d="M8 1.5A6.5 6.5 0 0 0 1.5 8v1H8z"/><path d="M8 1.5V9M1.5 9h13"/>',
-  rmb: '<path class="on" d="M8 1.5A6.5 6.5 0 0 1 14.5 8v1H8z"/><path d="M8 1.5V9M1.5 9h13"/>',
-  wheel: '<rect class="on" x="6.4" y="4" width="3.2" height="6.5" rx="1.6"/>',
+// Legend lines (text keys ui.keys.*): what a click and Esc do in the current game state, then how the camera moves
+const LEGEND_ACTION = {
+  idle: ['idle'],
+  running: ['running'],
+  carry: ['carry', 'carryEsc'],
+  cable: ['cable', 'cableEsc'],
+  screwdriver: ['screwdriver', 'toolEsc'],
+  paste: ['paste', 'toolEsc'],
 };
-// Legend lines [chips, text key] per game mode ('running' = idle with the PC on) and per camera mode.
-// A chip is a mouse picture ('lmb' | 'rmb' | 'wheel', '+drag' = while moving the mouse) or the text of a keycap.
-const LEGEND = {
-  idle: [[['lmb'], 'pick'], [['lmb'], 'ring'], [['lmb'], 'plug']],
-  carry: [[['lmb'], 'install'], [['lmb'], 'putDown'], [['Esc'], 'putBack']],
-  cable: [[['lmb'], 'connect'], [['Esc'], 'dropCable']],
-  running: [[[], 'running']],
-  orbit: [[['lmb+drag'], 'rotate'], [['rmb+drag'], 'pan'], [['wheel'], 'zoom'], [['W', 'A', 'S', 'D'], 'move'], [['C'], 'free']],
-  free: [[['rmb+drag'], 'look'], [['W', 'A', 'S', 'D'], 'fly'], [['Q', 'E'], 'updown'], [['C'], 'orbit']],
-};
+const LEGEND_CAMERA = { orbit: ['move', 'orbit', 'toFree'], free: ['fly', 'look', 'toOrbit'] };
 const LEGEND_MS = 250;          // how often the legend looks at the game state
-const LEGEND_KEY = 'pcb-ui-legend';
+const LEGEND_KEY = 'pcb-ui-legend'; // localStorage: '0' while the player keeps the legend hidden
+const HOLDING = ['carry', 'cable', 'tool']; // game modes in which Escape belongs to the thing in the hand
 const LANGS = ['en', 'sk'];
-const CONTROLS = ['orbit', 'box', 'carry', 'manual', 'fly', 'esc', 'settings']; // lines of the controls list
+const CONTROLS = ['shop', 'carry', 'tools', 'power', 'view', 'fly', 'esc', 'panels']; // lines of the controls list
+const CREDITS = ['author', 'dept', 'course', 'year']; // school data (text keys ui.about.<id> + .v) of the About dialog and the start menu
 const TYPE_LIMIT = { ram: 4 };  // pieces of one type per order; other types: 1
 const TOAST_MS = { info: 3500, ok: 3500, warn: 5500, error: 7000 }; // time on screen per level
 const MAX_TOASTS = 4;
@@ -229,7 +259,10 @@ const EDGE = 8;                 // px kept between a window and the screen edge
 const POS_KEY = 'pcb-ui-windows';
 const RING = 2 * Math.PI * 52;  // circumference of the grade ring
 const GRADE_MS = 1300;          // length of the grade animation
-const REFRESH_EVENTS = ['ordered', 'installed', 'removed', 'buildChanged', 'power', 'reset'];
+const REFRESH_EVENTS = ['ordered', 'installed', 'removed', 'buildChanged', 'power', 'reset', 'level'];
+const ROUND_EVENTS = ['reset', 'level']; // a build was thrown away: cart, check and grade go with it
+// thumbs.js draws the part pictures with its own renderer: loaded when the shop first needs it (undefined = no such file)
+const loadThumbs = import.meta.glob('./thumbs.js')['./thumbs.js'];
 
 // ============================================================
 // DOM helpers
@@ -254,16 +287,6 @@ function icon(name) {
   const span = el('span', { class: 'ico', 'aria-hidden': 'true' });
   span.innerHTML = `<svg viewBox="0 0 24 24">${ICONS[name]}</svg>`;
   return span;
-}
-
-// out: chip of the controls legend for a token of LEGEND: mouse picture or keycap
-function legendChip(token) {
-  const [button, dragged] = token.split('+');
-  if (!MOUSE[button]) return el('kbd', { text: token });
-  const node = el('span', { class: 'mouse' });
-  node.innerHTML = `<svg viewBox="0 0 16 22"><rect x="1.5" y="1.5" width="13" height="19" rx="6.5"/>${MOUSE[button]}</svg>`
-    + (dragged ? '<svg viewBox="0 0 16 22"><path d="M2 11h12M2 11l3-3M2 11l3 3M14 11l-3-3M14 11l-3 3"/></svg>' : '');
-  return node;
 }
 
 // Redraws a part of the page and puts the keyboard focus back on the element
@@ -294,6 +317,16 @@ function pluralForm(n) {
   return form === 'one' || form === 'few' ? form : 'other';
 }
 
+// out: "Level 2 · Office PC" – number and name of a level in the current language
+function levelName(level) {
+  return `${t('ui.start.level', { n: level.id })} · ${t(level.nameKey)}`;
+}
+
+// out: "B · 81" – letter and points of a result { score, grade }
+function scoreText(result) {
+  return `${result.grade} · ${result.score}`;
+}
+
 // out: text split at "[...]" marks, the marked pieces as <kbd> elements
 function withKeys(text) {
   return text.split(/\[([^\]]+)\]/).map((piece, i) => (i % 2 ? el('kbd', { text: piece }) : piece));
@@ -309,30 +342,41 @@ function loadPositions() {
 }
 
 // ============================================================
-// in:  ctx – shared context from main.js (ctx.actions and ctx.game are
-//      only read later, at click / refresh time)
-// out: ui – { toast, setHint, showCheck, showGrade, setPowered, refresh, showTooltip }
+// in:  ctx – shared context from main.js (ctx.actions, ctx.game and
+//      ctx.views are only read later, at click / refresh time)
+// out: ui – { toast, setHint, showCheck, showGrade, setPowered, refresh, showTooltip, openShop, showMenu, insetHost }
 // ============================================================
 export function initUI(ctx) {
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
-  const hud = el('div', { id: 'hud' });         // dock, windows, toasts: off while a dialog is open
+  const hud = el('div', { id: 'hud' });         // everything of the running game: off while the start menu or a dialog is open
+  const startMenu = el('div', { class: 'start', 'data-ui': true, role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'start-title', tabindex: -1, hidden: true });
   const overlay = el('div', { class: 'overlay', 'data-ui': true, hidden: true });
   document.documentElement.lang = getLang();
-  document.body.append(hud, overlay);
+  document.body.append(hud, startMenu, overlay);
+
+  // State shared by the sections below
+  let started = false;     // a level was started once
+  let powered = false;     // the PC is running
+  let muted = false;
+  let guiShown = false;    // the lil-gui scene panel is on screen
+  let insetShown = true;   // told by views.js with the 'inset' event
+  let legendShown = localStorage.getItem(LEGEND_KEY) !== '0';
+  let lastCheck = null;    // result shown in the check window
+  let lastGrade = null;    // report shown in the grade window
 
   // ============================================================
-  // Language switch (used in the dock and on the splash screen)
+  // Language switch (used in the start menu, the gear menu and the About dialog)
   // ============================================================
   // out: EN | SK switch element
   function langSwitch() {
-    return el('div', { class: 'seg', role: 'group', 'aria-label': t('ui.dock.lang') }, ...LANGS.map(code => el('button', {
+    return el('div', { class: 'seg', role: 'group', 'aria-label': t('ui.menu.lang') }, ...LANGS.map(code => el('button', {
       type: 'button', text: code.toUpperCase(), lang: code, 'aria-pressed': String(code === getLang()), 'data-key': `lang:${code}`,
       onclick: () => setLang(code),
     })));
   }
 
   // ============================================================
-  // Toasts, objective hint, controls legend, tooltip
+  // Toasts, objective hint, tooltip
   // ============================================================
   const toastBox = el('div', { class: 'toasts', 'data-ui': true, 'aria-live': 'polite' });
   const toastTimers = new WeakMap();
@@ -340,11 +384,9 @@ export function initUI(ctx) {
   const hintStep = el('b');
   const hintText = el('span');
   const hint = el('div', { class: 'hint glass', 'data-ui': true, role: 'status', hidden: true }, hintIcon, hintStep, hintText);
-  const legend = el('div', { class: 'legend', 'data-ui': true });
-  let legendShown = localStorage.getItem(LEGEND_KEY) !== '0';
-  let legendState = ''; // what the legend was last drawn for
   const tip = el('div', { class: 'tooltip glass', 'data-ui': true, role: 'tooltip', hidden: true });
-  hud.append(toastBox, hint, legend, tip);
+  const budgetLine = el('div', { class: 'budget', 'data-ui': true, hidden: true });
+  hud.append(toastBox, hint, tip, budgetLine);
 
   // Fades a toast out and removes it. in: node – toast element
   function dismissToast(node) {
@@ -368,8 +410,8 @@ export function initUI(ctx) {
     toastTimers.set(node, setTimeout(() => dismissToast(node), TOAST_MS[tone]));
   }
 
-  // Shows the objective line above the dock; a leading step counter ("3/18 ...")
-  // becomes a badge. in: text – empty or null hides it
+  // Shows the objective line at the bottom of the screen; a leading step counter
+  // ("3/18 ...") becomes a badge. in: text – empty or null hides it
   function setHint(text) {
     const [, done, all, rest] = /^\s*(\d+)\s*\/\s*(\d+)[\s:.·–-]*(.*)$/s.exec(text ?? '') ?? [];
     hint.hidden = !text;
@@ -379,28 +421,14 @@ export function initUI(ctx) {
     hintText.textContent = rest ?? text ?? '';
   }
 
-  // Redraws the controls legend (and the Camera button state) when the game mode,
-  // the camera, the power state or the language changed
-  function syncLegend() {
-    const build = ctx.mode === 'idle' && ctx.game.powered ? 'running' : ctx.mode;
-    const camera = ctx.cameraMode === 'free' ? 'free' : 'orbit';
-    const state = [legendShown && !guiShown, build, camera, getLang()].join();
-    if (state === legendState) return;
-    legendState = state;
-    dockBtns.camera.setAttribute('aria-pressed', String(camera === 'free'));
-    legend.hidden = !legendShown || guiShown; // the settings panel needs that corner
-    legend.replaceChildren(...[...(LEGEND[build] ?? []), ...LEGEND[camera], [['H'], 'hide']].flatMap(([chips, key]) => [
-      el('span', { class: 'keys' }, ...chips.map(legendChip)),
-      el('span', { text: t(`ui.keys.${key}`) }),
-    ]));
-  }
-
-  // Dock button / H key: shows or hides the controls legend and remembers the choice
-  function toggleLegend() {
-    legendShown = !legendShown;
-    localStorage.setItem(LEGEND_KEY, legendShown ? '1' : '0');
-    syncLegend();
-    syncDock();
+  // Writes the line in the top left corner: the level and what is left of its budget
+  function syncBudget() {
+    const { level, left, budget } = ctx.game;
+    budgetLine.hidden = !level;
+    if (!level) return;
+    budgetLine.replaceChildren(
+      el('b', { text: levelName(level) }),
+      el('span', {}, `${t('ui.shop.left')} `, el('b', { text: money(left) }), ` ${t('ui.budget.of', { budget: money(budget) })}`));
   }
 
   // Shows a label next to the pointer. in: text – null hides it, x / y – client coordinates
@@ -413,6 +441,82 @@ export function initUI(ctx) {
   }
 
   // ============================================================
+  // Bottom-left column: controls legend, place of the inspection inset
+  // (views.js puts it there) and the chips that reopen hidden panels.
+  // The column is click-through except for its buttons and the inset.
+  // ============================================================
+  const legendTitle = el('span');
+  const legendHide = el('button', { class: 'hide-btn', type: 'button', 'data-key': 'hide:legend', onclick: () => setLegend(false) });
+  const legendRows = el('div', { class: 'legend-rows' });
+  const legend = el('section', { class: 'legend glass' }, el('header', { class: 'panel-bar' }, legendHide, legendTitle), legendRows);
+  const insetHost = el('div', { class: 'inset-host' });
+  const chipBar = el('nav', { class: 'reopen', hidden: true });
+  const corner = el('div', { class: 'corner', 'data-ui': true }, legend, insetHost, chipBar);
+  let legendAction = 'idle'; // key of LEGEND_ACTION the legend shows
+  let legendState = '';      // what the legend was last drawn for
+  hud.append(corner);
+  // the tasks window ends above this column: CSS needs its height (set one frame later, after the layout that measured it)
+  new ResizeObserver(() => requestAnimationFrame(() => document.documentElement.style.setProperty('--corner-h', `${corner.offsetHeight}px`))).observe(corner);
+
+  // Redraws the legend when the game mode, the tool in the hand, the camera,
+  // the power state or the language changed. While the game is busy with an
+  // animation the lines stay as they were.
+  function syncLegend() {
+    if (ctx.mode === 'tool') legendAction = ctx.tool in LEGEND_ACTION ? ctx.tool : 'idle';
+    else if (ctx.mode === 'idle') legendAction = powered ? 'running' : 'idle';
+    else if (ctx.mode in LEGEND_ACTION) legendAction = ctx.mode;
+    const camera = ctx.cameraMode === 'free' ? 'free' : 'orbit';
+    const state = [legendShown, legendAction, camera, getLang()].join();
+    if (state === legendState) return;
+    legendState = state;
+    legend.hidden = !legendShown;
+    legendTitle.textContent = t('ui.keys.title');
+    legendHide.title = t('ui.keys.hide');
+    legendHide.setAttribute('aria-label', t('ui.keys.hide'));
+    legendRows.replaceChildren(...[...LEGEND_ACTION[legendAction], ...LEGEND_CAMERA[camera]].map(key => el('p', {}, ...withKeys(t(`ui.keys.${key}`)))));
+  }
+
+  // Hide button, chip or H key: shows or hides the legend and remembers the choice. in: on – true = shown
+  function setLegend(on) {
+    legendShown = on;
+    localStorage.setItem(LEGEND_KEY, on ? '1' : '0');
+    syncLegend();
+    syncChips();
+  }
+
+  // What a chip brings back, by chip id; the check is done again so it never opens with an outdated list
+  const REOPEN = {
+    inset: () => ctx.views?.setInset(true),
+    legend: () => setLegend(true),
+    tasks: () => wins.tasks.open(),
+    check: () => showCheck(ctx.getBuild ? checkBuild(ctx.getBuild()) : lastCheck),
+    grade: () => wins.grade.open(),
+  };
+
+  // Draws one chip for every hidden panel and every window the player closed (not the shop: the tablet opens it)
+  function syncChips() {
+    const closed = {
+      inset: !insetShown,
+      legend: !legendShown,
+      tasks: started && !wins.tasks.isOpen(),
+      check: lastCheck && !wins.check.isOpen(),
+      grade: lastGrade && !wins.grade.isOpen(),
+    };
+    const ids = Object.keys(closed).filter(id => closed[id]);
+    chipBar.hidden = !ids.length;
+    chipBar.setAttribute('aria-label', t('ui.chips'));
+    keepFocus(chipBar, () => chipBar.replaceChildren(el('span', { text: t('ui.chip.open') }), ...ids.map(id => {
+      const name = t(id in wins ? `ui.${id}.title` : `ui.chip.${id}`);
+      return el('button', { class: 'reopen-chip glass', type: 'button', title: t('ui.chip.show', { name }), 'data-key': `chip:${id}`, onclick: REOPEN[id] }, icon(id), el('span', { text: name }));
+    })));
+  }
+
+  ctx.on('inset', shown => {
+    insetShown = shown;
+    syncChips();
+  });
+
+  // ============================================================
   // Window system: draggable, closable, front on click, kept on screen
   // ============================================================
   const positions = loadPositions();
@@ -421,12 +525,12 @@ export function initUI(ctx) {
   let zTop = 20;
 
   // Creates a hidden window.
-  // in:  id, iconName, titleKey, place(w, h) -> first { x, y }, render() – fills win.body
-  // out: win – { body, isOpen(), order(), fit(), draw(), open(), close(), toggle() }
-  function makeWindow(id, iconName, titleKey, place, render) {
+  // in:  id, titleKey, place(w, h) -> first { x, y }, render() – fills win.body
+  // out: win – { body, isOpen(), order(), fit(), draw(), open(), close() }
+  function makeWindow(id, titleKey, place, render) {
     const title = el('h2', { id: `win-${id}-title` });
     const closeBtn = el('button', { class: 'icon-btn', type: 'button', 'data-key': 'close', onclick: () => win.close() }, icon('close'));
-    const bar = el('header', { class: 'win-bar' }, icon(iconName), title, closeBtn);
+    const bar = el('header', { class: 'win-bar' }, icon(id), title, closeBtn);
     const body = el('div', { class: 'win-body' });
     const node = el('section', { class: `win glass win-${id}`, 'data-ui': true, 'data-win': id, role: 'dialog', 'aria-labelledby': title.id, hidden: true }, bar, body);
     const toFront = () => (node.style.zIndex = ++zTop);
@@ -452,13 +556,12 @@ export function initUI(ctx) {
           moveInside(node, at.x, at.y);
         }
         toFront();
-        syncDock();
+        syncChips();
       },
       close() {
         node.hidden = true;
-        syncDock();
+        syncChips();
       },
-      toggle: () => (win.isOpen() ? win.close() : win.open()),
     };
 
     node.addEventListener('pointerdown', toFront, true);
@@ -480,29 +583,40 @@ export function initUI(ctx) {
     return win;
   }
 
-  const centred = (w, h) => ({ x: (innerWidth - w) / 2, y: (innerHeight - h) / 2 - 40 });
-  wins.shop = makeWindow('shop', 'shop', 'ui.shop.title', centred, renderShop);
-  wins.tasks = makeWindow('tasks', 'tasks', 'ui.tasks.title', () => ({ x: 16, y: 16 }), renderTasks);
-  wins.check = makeWindow('check', 'check', 'ui.check.title', w => ({ x: innerWidth - w - 16, y: 16 }), renderCheck);
-  wins.grade = makeWindow('grade', 'power', 'ui.grade.title', centred, renderGrade);
+  const centred = (w, h) => ({ x: (innerWidth - w) / 2, y: (innerHeight - h) / 2 });
+  const underGear = w => ({ x: innerWidth - w - 16 - (guiShown ? ctx.gui.domElement.offsetWidth + 12 : 0), y: 68 });
+  wins.shop = makeWindow('shop', 'ui.shop.title', centred, renderShop);
+  wins.tasks = makeWindow('tasks', 'ui.tasks.title', () => ({ x: 16, y: 48 }), renderTasks); // under the budget line
+  wins.check = makeWindow('check', 'ui.check.title', underGear, renderCheck);
+  wins.grade = makeWindow('grade', 'ui.grade.title', centred, renderGrade);
   window.addEventListener('resize', () => Object.values(wins).forEach(win => win.fit()));
 
   // ============================================================
-  // Shop window: category tabs, part cards, cart
+  // Shop window: category tabs, filters, part cards with pictures, cart
   // ============================================================
   const cart = new Map(); // part id -> pieces
-  const shop = { tab: CATEGORIES[0].type, brand: null };
+  const shop = { tab: CATEGORIES[0].type, picked: {} }; // picked[type][field] = Set of the chosen filter values
   const tabsEl = el('div', { class: 'shop-tabs', role: 'tablist', 'aria-orientation': 'vertical' });
-  const chipsEl = el('div', { class: 'chips' });
+  const filtersEl = el('div', { class: 'filters' });
   const cardsEl = el('div', { class: 'cards' });
   const cartList = el('ul', { class: 'cart-list' });
   const cartEl = el('aside', { class: 'shop-cart' });
-  wins.shop.body.append(tabsEl, el('div', { class: 'shop-main' }, chipsEl, cardsEl), cartEl);
+  wins.shop.body.append(tabsEl, el('div', { class: 'shop-main' }, filtersEl, cardsEl), cartEl);
 
   const limitOf = type => TYPE_LIMIT[type] ?? 1;
   const cartItems = () => [...cart].map(([id, qty]) => ({ part: CATALOG.find(p => p.id === id), qty }));
   const cartCount = type => cartItems().reduce((n, item) => n + (item.part.type === type ? item.qty : 0), 0);
   const cartTotal = () => cartItems().reduce((sum, item) => sum + item.part.price * item.qty, 0);
+  const filtersOf = type => FILTERS[type] ?? [];
+  const pickedOf = (type, field) => ((shop.picked[type] ??= {})[field] ??= new Set());
+
+  // out: true when the part has one of the chosen values in every filter of its category (a filter with no choice lets all through)
+  function passesFilters(part) {
+    return filtersOf(part.type).every(({ field }) => {
+      const picked = pickedOf(part.type, field);
+      return !picked.size || [...picked].some(value => matchesFilter(part, field, value));
+    });
+  }
 
   // Adds one piece to the cart or takes one out. A type that allows a
   // single piece per order swaps the earlier choice. in: part, delta – +1 | −1
@@ -530,16 +644,54 @@ export function initUI(ctx) {
     refresh();
   }
 
-  // in:  part, owned – pieces already bought; out: card element with the − qty + buttons
+  // ---------- part pictures ----------
+  const thumbs = new Map(); // 'card:<part id>' | 'cart:<part id>' -> { tile, part, done }
+  const warmUp = [];        // parts whose pictures are made ahead (thumbs.js keeps them), while no tile on screen waits
+  let thumbsModule = null;  // promise of thumbs.js
+  let thumbFrame = 0;
+
+  // out: picture tile of a part with a neutral placeholder; the same element
+  // is used again on every redraw, so a drawn picture never flickers.
+  // in:  part, place – 'card' | 'cart'
+  function thumbTile(part, place) {
+    const key = `${place}:${part.id}`;
+    if (!thumbs.has(key)) thumbs.set(key, { part, done: false, tile: el('span', { class: `thumb thumb-${place}` }, icon('part')) });
+    return thumbs.get(key).tile;
+  }
+
+  // Draws the missing pictures, one per frame so nothing freezes: first the tiles
+  // on screen, then the warm-up list. A picture that cannot be drawn keeps its placeholder.
+  function drawThumbs() {
+    cancelAnimationFrame(thumbFrame);
+    thumbFrame = requestAnimationFrame(async () => {
+      const entry = wins.shop.isOpen() ? [...thumbs.values()].find(item => !item.done && item.tile.isConnected) : null;
+      const part = entry ? entry.part : warmUp.shift();
+      if (!part) return;
+      if (entry) entry.done = true;
+      try {
+        const { partThumbnail } = await (thumbsModule ??= loadThumbs());
+        const src = partThumbnail(part);
+        entry?.tile.replaceChildren(el('img', { src, alt: '' }));
+      } catch {
+        warmUp.length = 0; // thumbs.js is missing or failed for this part
+      }
+      drawThumbs();
+    });
+  }
+
+  // ---------- drawing ----------
+  // in:  part, owned – pieces already bought; out: card element with the picture and the − qty + buttons
   function partCard(part, owned) {
     const qty = cart.get(part.id) ?? 0;
     const full = limitOf(part.type) === 1 ? qty === 1 : cartCount(part.type) >= limitOf(part.type);
     return el('article', { class: `card${qty ? ' picked' : ''}` },
-      el('div', { class: 'card-top' },
-        el('span', { class: 'brand', text: part.brand }),
-        owned && el('span', { class: 'owned', text: t('ui.shop.owned', { n: owned }) })),
-      el('h3', { text: part.name }),
-      el('p', { class: 'spec', text: partSpec(part) }),
+      thumbTile(part, 'card'),
+      el('div', { class: 'card-text' },
+        el('div', { class: 'card-top' },
+          el('span', { class: 'brand', text: part.brand }),
+          owned && el('span', { class: 'owned', text: t('ui.shop.owned', { n: owned }) })),
+        el('h3', { text: part.name }),
+        el('p', { class: 'spec', text: partSpec(part) })),
       el('div', { class: 'card-foot' },
         el('span', { class: 'price', text: money(part.price) }),
         el('div', { class: 'qty' },
@@ -548,7 +700,45 @@ export function initUI(ctx) {
           el('button', { type: 'button', disabled: full, 'aria-label': t('ui.shop.add', { name: part.name }), 'data-key': `add:${part.id}`, onclick: () => changeQty(part, 1) }, icon('plus')))));
   }
 
-  // Fills the shop window from the catalog, the cart and ctx.game
+  // Fills the filter row of the open category: per filter its label and one chip
+  // per value (several can be on), then the count and "clear" while a filter is on.
+  // in:  shown / all – number of parts that pass / exist in the category
+  function renderFilters(shown, all) {
+    const filters = filtersOf(shop.tab);
+    const redraw = () => {
+      cardsEl.scrollTop = 0;
+      wins.shop.draw();
+    };
+    const groups = filters.map(({ field, labelKey, options }) => {
+      const picked = pickedOf(shop.tab, field);
+      return el('div', { class: 'filter', role: 'group', 'aria-label': t(labelKey) },
+        el('span', { class: 'filter-name', text: t(labelKey) }),
+        ...options.map(({ value, labelKey: optionKey }) => el('button', {
+          class: 'chip', type: 'button', text: optionKey ? t(optionKey) : String(value), 'aria-pressed': String(picked.has(value)), 'data-key': `filter:${field}:${value}`,
+          onclick: () => {
+            if (!picked.delete(value)) picked.add(value);
+            redraw();
+          },
+        })));
+    });
+    const active = filters.some(({ field }) => pickedOf(shop.tab, field).size);
+    filtersEl.hidden = !filters.length;
+    if (active) {
+      groups.push(el('div', { class: 'filter' },
+        el('span', { class: 'filter-name', text: t('ui.shop.shown', { n: shown, all }) }),
+        el('button', {
+          class: 'chip clear', type: 'button', 'data-key': 'filter:clear',
+          onclick: () => {
+            delete shop.picked[shop.tab];
+            redraw();
+          },
+        }, icon('close'), t('ui.shop.clear'))));
+    }
+    filtersEl.replaceChildren(...groups);
+  }
+
+  // Fills the shop window from the catalog, the filters, the cart and ctx.game.
+  // A cart that costs more than the budget has left cannot be ordered.
   function renderShop() {
     const owned = new Map(); // part id -> pieces bought
     const ownedTypes = new Set();
@@ -560,36 +750,39 @@ export function initUI(ctx) {
     tabsEl.replaceChildren(...CATEGORIES.map(({ type }) => el('button', {
       class: 'shop-tab', type: 'button', role: 'tab', 'aria-selected': String(type === shop.tab), 'data-key': `tab:${type}`,
       onclick: () => {
-        Object.assign(shop, { tab: type, brand: null });
+        shop.tab = type;
         cardsEl.scrollTop = 0;
         wins.shop.draw();
       },
     }, el('span', { text: t(`cat.${type}`) }), cartCount(type) ? el('span', { class: 'count', text: cartCount(type) }) : ownedTypes.has(type) && icon('tick'))));
 
     const parts = CATALOG.filter(p => p.type === shop.tab);
-    const brands = [...new Set(parts.map(p => p.brand))];
-    chipsEl.hidden = brands.length < 2;
-    chipsEl.replaceChildren(...[null, ...brands].map(brand => el('button', {
-      class: 'chip', type: 'button', text: brand ?? t('ui.shop.all'), 'aria-pressed': String(brand === shop.brand), 'data-key': `brand:${brand}`,
-      onclick: () => {
-        shop.brand = brand;
-        wins.shop.draw();
-      },
-    })));
-    cardsEl.replaceChildren(...parts.filter(p => !shop.brand || p.brand === shop.brand).map(p => partCard(p, owned.get(p.id))));
+    const shown = parts.filter(passesFilters);
+    renderFilters(shown.length, parts.length);
+    cardsEl.replaceChildren(...(shown.length ? shown.map(p => partCard(p, owned.get(p.id))) : [el('p', { class: 'muted', text: t('ui.shop.noMatch') })]));
 
     const items = cartItems();
     const pieces = items.reduce((n, item) => n + item.qty, 0);
+    const over = cartTotal() - ctx.game.left; // EUR missing in the budget
     cartList.replaceChildren(...items.map(({ part, qty }) => el('li', {},
+      thumbTile(part, 'cart'),
       el('div', {}, el('b', { text: part.name }), el('span', { text: `${qty} × ${money(part.price)}` })),
       el('button', { class: 'icon-btn', type: 'button', 'aria-label': t('ui.shop.less', { name: part.name }), 'data-key': `drop:${part.id}`, onclick: () => changeQty(part, -1) }, icon('minus')))));
     cartEl.replaceChildren(
       el('h3', {}, t('ui.shop.cart'), pieces ? el('span', { class: 'count', text: pieces }) : null),
       items.length ? cartList : el('p', { class: 'muted', text: t('ui.shop.empty') }),
       el('div', { class: 'cart-foot' },
-        el('div', { class: 'cart-line total' }, el('span', { text: t('ui.shop.total') }), el('b', { text: money(cartTotal()) })),
-        el('button', { class: 'btn primary', type: 'button', disabled: !items.length, text: t('ui.shop.order'), 'data-key': 'order', onclick: placeOrder }),
-        el('div', { class: 'cart-line' }, el('span', { text: t('ui.shop.spent') }), el('span', { text: money(ctx.game.spent) }))));
+        el('div', { class: 'cart-line' }, el('span', { text: t('ui.shop.left') }), el('span', { text: money(ctx.game.left) })),
+        el('div', { class: `cart-line total${over > 0 ? ' t-error' : ''}` }, el('span', { text: t('ui.shop.total') }), el('b', { text: money(cartTotal()) })),
+        el('button', { class: 'btn primary', type: 'button', disabled: !items.length || over > 0, text: t('ui.shop.order'), 'data-key': 'order', onclick: placeOrder }),
+        over > 0 && el('p', { class: 'cart-note t-error', role: 'status' }, icon('warn'), el('span', { text: t('ui.shop.over', { sum: money(over) }) }))));
+    drawThumbs();
+  }
+
+  // Opens the shop window: core calls it when the tablet on the side table is clicked
+  function openShop() {
+    setMenu(false);
+    wins.shop.open();
   }
 
   // ============================================================
@@ -619,10 +812,8 @@ export function initUI(ctx) {
   }
 
   // ============================================================
-  // Check window: result of checkBuild()
+  // Check window: result of checkBuild(), opened by core when the PC does not start
   // ============================================================
-  let lastCheck = null;
-
   // Fills the check window from the last result
   function renderCheck() {
     const { items, passed } = lastCheck;
@@ -639,23 +830,18 @@ export function initUI(ctx) {
     wins.check.open();
   }
 
-  // Dock button: runs the check; shows the result itself if core returned it without showing it
-  function runCheck() {
-    const before = lastCheck;
-    const result = ctx.actions.check();
-    if (result?.items && lastCheck === before) showCheck(result);
-  }
-
   // ============================================================
-  // Grade window: letter in a score ring, verdict, points per row
+  // Grade window: level, letter in a score ring, verdict, the best possible
+  // score, points per row and what to do next
   // ============================================================
-  let lastGrade = null;
   let gradeAnimate = false; // the next draw counts up from 0
   let gradeFrame = 0;
 
   // Fills the grade window from the last report
   function renderGrade() {
-    const { score, grade, rows, verdict } = lastGrade;
+    const { score, grade, rows, verdict, best, isBest } = lastGrade;
+    const { level } = ctx.game;
+    const next = LEVELS.find(other => other.id === level.id + 1);
     const tone = { A: 'ok', B: 'info', C: 'warn', D: 'warn' }[grade[0]] ?? 'error';
     const ring = el('div', { class: 'ring' });
     ring.innerHTML = `<svg viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="52"/><circle class="arc" cx="60" cy="60" r="52" stroke-dasharray="${RING}"/></svg>`;
@@ -695,34 +881,45 @@ export function initUI(ctx) {
     gradeAnimate = false;
 
     wins.grade.body.replaceChildren(
+      el('p', { class: 'grade-level' }, el('b', { text: levelName(level) }), isBest && el('span', { class: 'badge', text: t('ui.grade.newBest') })),
       el('div', { class: `grade-head t-${tone}` }, ring,
         el('div', {},
           el('p', { class: 'score' }, number, ` ${t('ui.grade.score')}`),
-          el('p', { class: 'verdict', text: t(verdict.key, verdict.params) }))),
+          el('p', { class: 'verdict', text: t(verdict.key, verdict.params) }),
+          best && el('p', { class: 'muted', text: t('ui.grade.best', best) }))),
       el('ul', { class: 'grade-rows' }, ...rowEls),
       el('div', { class: 'row' },
-        el('button', { class: 'btn', type: 'button', text: t('ui.grade.again'), 'data-key': 'again', onclick: confirmReset }),
-        el('button', { class: 'btn primary', type: 'button', text: t('ui.close'), 'data-key': 'done', onclick: () => wins.grade.close() })));
+        el('button', { class: `btn${next ? '' : ' primary'}`, type: 'button', text: t('ui.grade.menu'), 'data-key': 'grade:menu', onclick: () => ctx.actions.giveUp() }),
+        el('button', { class: 'btn', type: 'button', text: t('ui.grade.again'), 'data-key': 'grade:again', onclick: () => confirmLeave('restart') }),
+        next && el('button', { class: 'btn primary', type: 'button', text: t('ui.grade.next'), 'data-key': 'grade:next', onclick: () => ctx.actions.startLevel(next.id) })));
   }
 
-  // in:  report – { score, grade, rows: [{ key, params, points, max }], verdict: { key, params } } from gradeBuild()
+  // in:  report – { score, grade, rows: [{ key, params, points, max }], verdict: { key, params } } from gradeBuild(),
+  //      with best – { score, grade } reachable on the level (when known) and isBest – true for a new personal best.
+  //      The report on screen shown again (core adds best later) is redrawn without counting up once more.
   function showGrade(report) {
+    gradeAnimate = report !== lastGrade || !wins.grade.isOpen();
     lastGrade = report;
-    gradeAnimate = true;
     wins.grade.open();
   }
 
   // ============================================================
-  // Dialogs over a dimmed screen: About / splash and confirm
+  // Dialogs over a dimmed screen: About and confirm
   // ============================================================
-  let modal = null;    // open dialog: { render() -> element, cancel(), back – element a keyboard user came from }
-  let started = false; // the splash was closed once
+  let modal = null; // open dialog: { render() -> element, back – element a keyboard user came from }
 
-  // Opens a dialog. in: render() -> dialog element, cancel() – what Escape does
-  function showModal(render, cancel) {
-    modal = { render, cancel, back: document.activeElement?.matches(':focus-visible') ? document.activeElement : null };
-    hud.inert = true;
+  // Switches off what lies under the top layer: the game under the start menu, both under a dialog
+  function syncLayers() {
+    hud.inert = !!modal || !startMenu.hidden;
+    startMenu.inert = !!modal;
+  }
+
+  // Opens a dialog (Escape closes it). in: render() -> dialog element
+  function showModal(render) {
+    modal = { render, back: document.activeElement?.matches(':focus-visible') ? document.activeElement : null };
+    setMenu(false);
     overlay.hidden = false;
+    syncLayers();
     drawModal();
   }
 
@@ -732,134 +929,228 @@ export function initUI(ctx) {
     if (!overlay.contains(document.activeElement)) overlay.querySelector('[data-first]').focus();
   }
 
+  // Closes the dialog and gives the keyboard focus back to where it came from
   function closeModal() {
     const { back } = modal;
     modal = null;
     overlay.hidden = true;
     overlay.replaceChildren();
-    hud.inert = false;
-    back?.focus();
+    syncLayers();
+    if (back?.isConnected) back.focus();
   }
 
-  // Closes the splash; the first time it also opens the task list
-  function startGame() {
-    closeModal();
-    if (started) return;
-    started = true;
-    wins.tasks.open();
-  }
-
-  // About / splash screen: author, school, course, year and the controls
+  // About dialog: what the game is, author, school, course, year and the controls
   function showAbout() {
     showModal(() => el('div', { class: 'dialog glass', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'about-title' },
       el('div', { class: 'dialog-top' }, el('p', { class: 'eyebrow', text: t('ui.about.eyebrow') }), langSwitch()),
       el('h1', { id: 'about-title', text: t('ui.title') }),
       el('p', { class: 'lead', text: t('ui.about.intro') }),
-      el('dl', {}, ...['author', 'dept', 'course', 'year'].flatMap(key => [el('dt', { text: t(`ui.about.${key}`) }), el('dd', { text: t(`ui.about.${key}.v`) })])),
+      el('dl', {}, ...CREDITS.flatMap(key => [el('dt', { text: t(`ui.about.${key}`) }), el('dd', { text: t(`ui.about.${key}.v`) })])),
       el('h2', { text: t('ui.about.controls') }),
       el('ul', { class: 'controls' }, ...CONTROLS.map(key => el('li', {}, ...withKeys(t(`ui.about.c.${key}`))))),
       el('div', { class: 'row' },
-        el('button', { class: 'btn primary big', type: 'button', text: t(started ? 'ui.about.continue' : 'ui.about.start'), 'data-first': true, 'data-key': 'start', onclick: startGame }))), startGame);
+        el('button', { class: 'btn primary big', type: 'button', text: t('ui.close'), 'data-first': true, 'data-key': 'about:close', onclick: closeModal }))));
   }
 
-  // Asks before the build is thrown away; "yes" resets the game and the UI state
-  function confirmReset() {
-    const reset = () => {
-      closeModal();
-      ctx.actions.reset();
-      cart.clear();
-      lastCheck = lastGrade = null;
-      wins.check.close();
-      wins.grade.close();
-      refresh();
-    };
+  // What "yes" in the confirm dialog does, by kind of question
+  const LEAVE = { restart: () => ctx.actions.restartLevel(), giveup: () => ctx.actions.giveUp() };
+
+  // Asks before the build is thrown away. in: kind – 'restart' | 'giveup' (key of LEAVE and of the texts ui.confirm.<kind>.*)
+  function confirmLeave(kind) {
     showModal(() => el('div', { class: 'dialog small glass', role: 'alertdialog', 'aria-modal': 'true', 'aria-labelledby': 'confirm-title', 'aria-describedby': 'confirm-text' },
-      el('h2', { id: 'confirm-title', text: t('ui.confirm.title') }),
-      el('p', { id: 'confirm-text', text: t('ui.confirm.text') }),
+      el('h2', { id: 'confirm-title', text: t(`ui.confirm.${kind}.title`) }),
+      el('p', { id: 'confirm-text', text: t(`ui.confirm.${kind}.text`) }),
       el('div', { class: 'row' },
-        el('button', { class: 'btn', type: 'button', text: t('ui.confirm.no'), 'data-first': true, 'data-key': 'no', onclick: closeModal }),
-        el('button', { class: 'btn danger', type: 'button', text: t('ui.confirm.yes'), 'data-key': 'yes', onclick: reset }))), closeModal);
+        el('button', { class: 'btn', type: 'button', text: t('ui.confirm.no'), 'data-first': true, 'data-key': 'confirm:no', onclick: closeModal }),
+        el('button', {
+          class: 'btn danger', type: 'button', text: t(`ui.confirm.${kind}.yes`), 'data-key': 'confirm:yes',
+          onclick: () => {
+            closeModal();
+            LEAVE[kind]();
+          },
+        }))));
   }
 
   // ============================================================
-  // Dock: the floating bar with the main buttons at the bottom of the screen
+  // Start menu: the levels with their budgets and results. It covers the view
+  // (the scene stays visible behind it) at the start and between levels.
   // ============================================================
-  let powered = false;
-  let muted = false;
-  let guiShown = false;
-  const dockBtns = {};
-  const langItem = el('div', { class: 'dock-item minor' }, langSwitch(), el('span'));
-  const dock = el('nav', { class: 'dock glass', 'data-ui': true });
+  const ceilings = new Map(); // level id -> { score, grade } best possible result | null when it cannot be told
+  let ceilingsAsked = false;
 
-  // in:  id – icon name and text key, run – click handler, cls – extra class; out: dock button
-  function dockButton(id, run, cls = '') {
-    dockBtns[id] = el('button', { class: `dock-item ${cls}`, type: 'button', 'data-key': `dock:${id}`, onclick: run }, icon(id), el('span'));
-    return dockBtns[id];
+  // Asks levels.js for the best possible result of every level, one level at
+  // a time so the page keeps drawing, and writes each into its card when it arrives
+  async function loadCeilings() {
+    if (ceilingsAsked) return;
+    ceilingsAsked = true;
+    for (const level of LEVELS) {
+      await new Promise(resolve => setTimeout(resolve)); // the menu is drawn before the search starts
+      ceilings.set(level.id, await bestScore(level).catch(() => null));
+      if (!startMenu.hidden) drawStart();
+    }
   }
 
-  dock.append(
-    dockButton('shop', () => wins.shop.toggle()),
-    dockButton('tasks', () => wins.tasks.toggle()),
-    dockButton('check', runCheck),
-    dockButton('power', () => ctx.actions.power(), 'power'),
-    el('span', { class: 'dock-sep' }),
-    dockButton('camera', () => ctx.actions.toggleCamera?.(), 'minor'),
-    dockButton('settings', () => {
+  // in:  label – text key, value – text, cls – extra class; out: "label ... value" line of a level card
+  function levelStat(label, value, cls = '') {
+    return el('span', { class: `level-stat ${cls}` }, el('small', { text: t(label) }), el('b', { text: value }));
+  }
+
+  // in:  level – entry of LEVELS; out: its card, a button that starts the level
+  function levelCard(level) {
+    const mine = ctx.game.progress()[level.id];
+    const top = ceilings.get(level.id);
+    return el('button', { class: 'level', type: 'button', 'data-key': `level:${level.id}`, onclick: () => ctx.actions.startLevel(level.id) },
+      el('span', { class: 'eyebrow', text: t('ui.start.level', { n: level.id }) }),
+      el('strong', { text: t(level.nameKey) }),
+      el('span', { class: 'level-brief', text: t(level.briefKey) }),
+      levelStat('ui.start.budget', money(level.budget), 'big'),
+      levelStat('ui.start.yours', mine ? scoreText(mine) : t('ui.start.none'), mine ? 'mine' : 'none'),
+      levelStat('ui.start.possible', top ? scoreText(top) : top === null ? '–' : '…'));
+  }
+
+  // Draws the start menu in the current language
+  function drawStart() {
+    keepFocus(startMenu, () => startMenu.replaceChildren(el('div', { class: 'start-box' },
+      el('div', { class: 'dialog-top' }, el('p', { class: 'eyebrow', text: t('ui.about.eyebrow') }), langSwitch()),
+      el('h1', { id: 'start-title', text: t('ui.title') }),
+      el('p', { class: 'lead', text: t('ui.start.lead') }),
+      el('div', { class: 'levels' }, ...LEVELS.map(levelCard)),
+      el('footer', {},
+        el('p', { text: CREDITS.map(key => t(`ui.about.${key}.v`)).join(' · ') }),
+        el('button', { class: 'btn', type: 'button', 'data-key': 'how', onclick: showAbout }, icon('about'), t('ui.start.how'))))));
+  }
+
+  // Shows the start menu: at the start and when core comes back from a level
+  function showMenu() {
+    setMenu(false);
+    startMenu.hidden = false;
+    syncLayers();
+    drawStart();
+    if (!startMenu.contains(document.activeElement)) startMenu.focus();
+    loadCeilings();
+  }
+
+  // A level begins (level = null: it ended): the budget line follows, the start
+  // menu goes away, and the first level of the session opens the task list
+  // and has the pictures of the first shop page made
+  ctx.on('level', level => {
+    syncBudget();
+    if (!level) return;
+    startMenu.hidden = true;
+    syncLayers();
+    if (started) return;
+    started = true;
+    wins.tasks.open();
+    warmUp.push(...CATALOG.filter(part => part.type === shop.tab)); // the shop then opens with its first pictures ready
+    drawThumbs();
+  });
+
+  // The build was thrown away: what belonged to it goes too
+  function clearRound() {
+    cart.clear();
+    lastCheck = lastGrade = null;
+    for (const id of ['shop', 'check', 'grade']) wins[id].close();
+  }
+  for (const name of ROUND_EVENTS) ctx.on(name, clearRound);
+
+  // ============================================================
+  // Gear button (top right) and its settings menu
+  // ============================================================
+  const gearBtn = el('button', { class: 'gear glass', type: 'button', 'aria-haspopup': 'menu', 'aria-expanded': 'false', 'data-key': 'gear', onclick: e => setMenu(menu.hidden, !e.detail) }, icon('gear'));
+  const menu = el('div', { class: 'menu glass', role: 'menu', hidden: true });
+  const gearBox = el('div', { class: 'gear-box', 'data-ui': true }, gearBtn, menu);
+  hud.append(gearBox);
+
+  // What the menu items do, by item id. Sound stays in the menu (its switch flips), the others close it.
+  const MENU = {
+    sound() {
+      muted = !muted;
+      ctx.actions.setMuted?.(muted);
+      drawMenu();
+    },
+    scene() {
       guiShown = !guiShown;
       ctx.gui.show(guiShown);
       if (guiShown) ctx.gui.open();
-      syncLegend();
-      syncDock();
-    }, 'minor'),
-    dockButton('sound', () => {
-      muted = !muted;
-      ctx.actions.setMuted?.(muted);
-      syncDock();
-    }, 'minor'),
-    dockButton('keys', toggleLegend, 'minor'),
-    langItem,
-    dockButton('reset', confirmReset, 'minor'),
-    dockButton('about', showAbout, 'minor'));
-  hud.append(dock);
+      setMenu(false);
+    },
+    tasks() {
+      setMenu(false);
+      wins.tasks.open();
+    },
+    restart: () => confirmLeave('restart'),
+    giveup: () => confirmLeave('giveup'),
+    about: showAbout,
+  };
 
-  // Sets the texts, icons and pressed states of the dock buttons
-  function syncDock() {
+  // in:  id – key of MENU, icon and text; on – switch state of an on / off item (leave out for a plain item)
+  // out: menu button
+  function menuItem(id, on) {
+    const toggle = on !== undefined;
+    return el('button', {
+      class: 'menu-item', type: 'button', role: toggle ? 'menuitemcheckbox' : 'menuitem', 'aria-checked': toggle ? String(on) : null, 'data-key': `menu:${id}`, onclick: MENU[id],
+    }, icon(id === 'sound' && muted ? 'muted' : id), el('span', { text: t(`ui.menu.${id}`) }), toggle && el('span', { class: 'switch' }));
+  }
+
+  // Draws the gear button texts and the menu in the current language and state
+  function drawMenu() {
     muted = ctx.audio?.muted ?? muted;
-    const labels = { power: powered ? 'ui.dock.powerOff' : 'ui.dock.power', sound: muted ? 'ui.dock.muted' : 'ui.dock.sound' };
-    const pressed = { shop: wins.shop.isOpen(), tasks: wins.tasks.isOpen(), check: wins.check.isOpen(), power: powered, settings: guiShown, sound: muted, keys: legendShown };
-    for (const [id, btn] of Object.entries(dockBtns)) {
-      const text = t(labels[id] ?? `ui.dock.${id}`);
-      btn.lastElementChild.textContent = text;
-      btn.title = text;
-      if (id in pressed) btn.setAttribute('aria-pressed', String(pressed[id]));
-    }
-    dockBtns.sound.firstElementChild.replaceWith(icon(muted ? 'muted' : 'sound'));
-    dock.setAttribute('aria-label', t('ui.dock'));
-    langItem.firstElementChild.setAttribute('aria-label', t('ui.dock.lang'));
-    langItem.lastElementChild.textContent = t('ui.dock.lang');
-    for (const btn of langItem.querySelectorAll('button')) btn.setAttribute('aria-pressed', String(btn.lang === getLang()));
+    gearBtn.title = t('ui.menu');
+    gearBtn.setAttribute('aria-label', t('ui.menu'));
+    menu.setAttribute('aria-label', t('ui.menu'));
+    keepFocus(menu, () => menu.replaceChildren(
+      el('div', { class: 'menu-row', 'data-key': 'menu:lang' }, icon('lang'), el('span', { text: t('ui.menu.lang') }), langSwitch()),
+      menuItem('sound', !muted),
+      menuItem('scene', guiShown),
+      menuItem('tasks'),
+      menuItem('about'),
+      el('hr'),
+      menuItem('restart'),
+      menuItem('giveup')));
   }
 
-  // in:  on – the PC is running (Power button shows "Turn off")
-  function setPowered(on) {
-    powered = on;
-    syncDock();
+  // Opens or closes the menu. in: open, byKeyboard – the focus goes into the menu / back to the gear
+  function setMenu(open, byKeyboard = false) {
+    if (open === !menu.hidden) return;
+    menu.hidden = !open;
+    gearBtn.setAttribute('aria-expanded', String(open));
+    if (open) drawMenu();
+    if (byKeyboard) (open ? menu.querySelector('button') : gearBtn).focus();
   }
+
+  // Up / Down walk through the menu buttons
+  menu.addEventListener('keydown', e => {
+    const step = { ArrowDown: 1, ArrowUp: -1 }[e.key];
+    if (!step) return;
+    e.preventDefault();
+    const items = [...menu.querySelectorAll('button')];
+    items[(items.indexOf(document.activeElement) + step + items.length) % items.length].focus();
+  });
+  // A press or the focus anywhere else closes the menu
+  window.addEventListener('pointerdown', e => !gearBox.contains(e.target) && setMenu(false), true);
+  gearBox.addEventListener('focusout', e => e.relatedTarget && !gearBox.contains(e.relatedTarget) && setMenu(false));
 
   // ============================================================
   // Redraw, keyboard, start
   // ============================================================
   let refreshQueued = false;
 
-  // Redraws everything that shows game state (dock, shop, tasks); an open
-  // check window is checked again so it never shows an outdated list
+  // in:  on – the PC is running (the legend then says how to turn it off)
+  function setPowered(on) {
+    powered = on;
+    syncLegend();
+  }
+
+  // Redraws everything that shows game state (budget, shop, tasks, chips); an
+  // open check window is checked again so it never shows an outdated list
   function refresh() {
-    syncDock();
+    syncBudget();
     for (const id of ['shop', 'tasks']) if (wins[id].isOpen()) wins[id].draw();
     if (wins.check.isOpen() && ctx.getBuild) {
       lastCheck = checkBuild(ctx.getBuild());
       wins.check.draw();
     }
+    syncChips();
   }
 
   // Game events redraw the UI once per frame, however many arrive
@@ -875,20 +1166,26 @@ export function initUI(ctx) {
   }
 
   onLangChange(() => {
-    syncDock();
+    drawMenu();
     syncLegend();
+    syncChips();
+    syncBudget();
+    if (!startMenu.hidden) drawStart();
     Object.values(wins).forEach(win => win.isOpen() && win.draw());
     if (modal) drawModal();
   });
 
-  // H shows / hides the legend. Escape closes the dialog, else the top window
-  // (not while a part or cable is held: core puts that back first)
+  // H shows / hides the legend. Escape closes the dialog, else the menu, else the
+  // top window (not while something is held: core and steps.js put that back first).
+  // Under the start menu the game takes no keys.
   window.addEventListener('keydown', e => {
     const typing = e.ctrlKey || e.altKey || e.metaKey || e.target.closest?.('input, select, textarea');
-    if (e.code === 'KeyH' && !modal && !typing) return toggleLegend();
+    if (modal) return e.key === 'Escape' && closeModal();
+    if (!startMenu.hidden) return;
+    if (e.code === 'KeyH' && !typing) return setLegend(!legendShown);
     if (e.key !== 'Escape') return;
-    if (modal) return modal.cancel();
-    if (ctx.mode === 'carry' || ctx.mode === 'cable') return;
+    if (!menu.hidden) return setMenu(false, gearBox.contains(document.activeElement));
+    if (HOLDING.includes(ctx.mode)) return;
     Object.values(wins).filter(win => win.isOpen()).sort((a, b) => b.order() - a.order())[0]?.close();
   });
 
@@ -899,9 +1196,11 @@ export function initUI(ctx) {
 
   ctx.gui.domElement.dataset.ui = '';
   ctx.gui.show(false);
-  syncDock();
+  drawMenu();
+  syncLegend();
+  syncChips();
   setInterval(syncLegend, LEGEND_MS);
-  showAbout();
+  showMenu();
 
-  return { toast, setHint, showCheck, showGrade, setPowered, refresh, showTooltip };
+  return { toast, setHint, showCheck, showGrade, setPowered, refresh, showTooltip, openShop, showMenu, insetHost };
 }
