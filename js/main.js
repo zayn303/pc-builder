@@ -1,22 +1,25 @@
 /*
  * PC Builder 3D – main.js
  * Core of the game: scene, the shared context (ctx) every module gets,
- * slots, order → delivery box → unpacking, carrying parts by pointer,
- * installing and removing them, build check, power-on and grade.
- * Windows and toasts live in ui.js, the manual steps (screws, lever,
- * paste, cables, PSU switch) in steps.js.
+ * levels with a budget, slots, the tablet that opens the shop, order →
+ * delivery box → unpacking, carrying parts by pointer, installing (only
+ * what physically fits) and removing them, the power button on the case,
+ * build check and grade.
+ * Windows and toasts live in ui.js, the manual steps (tools, screws,
+ * lever, paste, cables, PSU switch) in steps.js.
  * Author:  Andrii Kolomiiets
- * Version: 3.0, 2026-12-01
+ * Version: 3.1, 2026-12-01
  */
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { GUI } from 'three/addons/libs/lil-gui.module.min.js';
-import { addMessages, t, onLangChange } from './i18n.js';
-import { checkBuild, gradeBuild } from './parts.js';
-import { makeCase, makeDeliveryBox, makeDesk, makeMonitor, makePart, makeSideTable } from './models.js';
+import { addMessages, t, getLang, onLangChange } from './i18n.js';
+import { cableProblem, checkBuild, fitProblem, gradeBuild } from './parts.js';
+import { LEVELS, bestScore } from './levels.js';
+import { makeCase, makeDeliveryBox, makeDesk, makeMonitor, makePart, makeSideTable, makeTablet } from './models.js';
 import { initAudio } from './audio.js';
 import { initUI } from './ui.js';
-import { initEnvironment } from './environment.js';
+import { ROOM, initEnvironment } from './environment.js';
 import { initLighting } from './lighting.js';
 import { initCamera } from './camera.js';
 import { initSteps } from './steps.js';
@@ -29,10 +32,13 @@ import { initViews } from './views.js';
 addMessages({
   en: {
     'core.settings': 'Scene settings',
+    'core.tip.tablet': 'Tablet · click to open the shop',
+    'core.tip.powerOn': 'Power on',
+    'core.tip.powerOff': 'Power off',
     'core.tip.box': 'Delivery box · click to unpack',
     'core.tip.table': '{name} · click to pick up',
     'core.tip.installed': '{name} · click to take out',
-    'core.hint.carry': 'Click a green slot to install the part · click the side table to put it down · Esc puts it back',
+    'core.hint.carry': 'Click a green slot to install the part (red: it does not fit there) · click the side table to put it down · Esc puts it back',
     'core.hint.done': 'The PC is running. Well done!',
     'core.toast.powerOffFirst': 'Turn the PC off before changing parts.',
     'core.toast.needBoard': 'Install the motherboard first. This part goes onto it.',
@@ -43,14 +49,17 @@ addMessages({
     'core.toast.booted': 'The PC starts. Look at the monitor.',
     'core.toast.off': 'PC turned off.',
     'core.toast.reset': 'Everything is cleared. Start with a new order.',
-    'core.step.order': 'Open the shop and order the parts.',
+    'core.toast.level': '{name}: you have {budget} for the whole build.',
+    'core.toast.restart': '{name} starts again with the full budget of {budget}.',
+    'core.toast.overBudget': 'This order costs {total}, but only {left} of your {budget} budget is left.',
+    'core.step.order': 'Click the tablet on the side table and order the parts. Budget: {budget}.',
     'core.step.unbox': 'Click the delivery box on the side table to unpack it.',
     'core.step.board': 'Pick up the motherboard and put it into the case.',
-    'core.step.boardScrews': 'Fasten the motherboard with screws ({n}/{of}).',
+    'core.step.boardScrews': 'Pick up the screwdriver and fasten the motherboard with screws ({n}/{of}).',
     'core.step.leverOpen': 'Open the lever of the CPU socket.',
     'core.step.cpu': 'Place the processor into the socket.',
     'core.step.leverLock': 'Close the lever to lock the processor.',
-    'core.step.paste': 'Put thermal paste on the processor.',
+    'core.step.paste': 'Pick up the thermal paste and put some on the processor.',
     'core.step.cooler': 'Mount the cooler on the processor.',
     'core.step.coolerScrews': 'Tighten the cooler screws ({n}/{of}).',
     'core.step.ram': 'Insert the memory. Two sticks belong in slots A2 and B2.',
@@ -65,7 +74,7 @@ addMessages({
     'core.step.cableGpu': 'Plug the power cable into the graphics card.',
     'core.step.cableWall': 'Connect the mains cable from the power strip to the power supply.',
     'core.step.switch': 'Flip the switch on the power supply to I.',
-    'core.step.power': 'Press Power.',
+    'core.step.power': 'Press the power button on the case.',
     'core.bios.noSignal': 'No signal',
     'core.bios.cpu': 'CPU',
     'core.bios.memory': 'Memory',
@@ -80,10 +89,13 @@ addMessages({
   },
   sk: {
     'core.settings': 'Nastavenia scény',
+    'core.tip.tablet': 'Tablet · kliknutím otvoríte obchod',
+    'core.tip.powerOn': 'Zapnúť počítač',
+    'core.tip.powerOff': 'Vypnúť počítač',
     'core.tip.box': 'Balík · kliknutím ho rozbalíte',
     'core.tip.table': '{name} · kliknutím zdvihnete',
     'core.tip.installed': '{name} · kliknutím vyberiete',
-    'core.hint.carry': 'Kliknutím na zelený slot diel vložíte · kliknutím na bočný stolík ho odložíte · Esc ho vráti späť',
+    'core.hint.carry': 'Kliknutím na zelený slot diel vložíte (červený: diel tam nepasuje) · kliknutím na bočný stolík ho odložíte · Esc ho vráti späť',
     'core.hint.done': 'Počítač beží. Výborne!',
     'core.toast.powerOffFirst': 'Pred výmenou dielov počítač vypnite.',
     'core.toast.needBoard': 'Najprv vložte základnú dosku. Tento diel patrí na ňu.',
@@ -94,14 +106,17 @@ addMessages({
     'core.toast.booted': 'Počítač štartuje. Pozrite sa na monitor.',
     'core.toast.off': 'Počítač je vypnutý.',
     'core.toast.reset': 'Všetko je odstránené. Začnite novou objednávkou.',
-    'core.step.order': 'Otvorte obchod a objednajte diely.',
+    'core.toast.level': '{name}: na celú zostavu máte {budget}.',
+    'core.toast.restart': '{name} sa začína odznova s plným rozpočtom {budget}.',
+    'core.toast.overBudget': 'Táto objednávka stojí {total}, ale z rozpočtu {budget} vám zostáva iba {left}.',
+    'core.step.order': 'Kliknite na tablet na bočnom stolíku a objednajte diely. Rozpočet: {budget}.',
     'core.step.unbox': 'Kliknite na balík na bočnom stolíku a rozbaľte ho.',
     'core.step.board': 'Zdvihnite základnú dosku a vložte ju do skrinky.',
-    'core.step.boardScrews': 'Priskrutkujte základnú dosku ({n}/{of}).',
+    'core.step.boardScrews': 'Vezmite skrutkovač a priskrutkujte základnú dosku ({n}/{of}).',
     'core.step.leverOpen': 'Otvorte páčku pätice procesora.',
     'core.step.cpu': 'Vložte procesor do pätice.',
     'core.step.leverLock': 'Zatvorte páčku, aby procesor držal.',
-    'core.step.paste': 'Naneste na procesor teplovodivú pastu.',
+    'core.step.paste': 'Vezmite teplovodivú pastu a naneste ju na procesor.',
     'core.step.cooler': 'Nasaďte chladič na procesor.',
     'core.step.coolerScrews': 'Dotiahnite skrutky chladiča ({n}/{of}).',
     'core.step.ram': 'Vložte pamäť. Dva moduly patria do slotov A2 a B2.',
@@ -116,7 +131,7 @@ addMessages({
     'core.step.cableGpu': 'Zapojte napájací kábel do grafickej karty.',
     'core.step.cableWall': 'Zapojte sieťový kábel z predlžovačky do zdroja.',
     'core.step.switch': 'Prepnite vypínač na zdroji do polohy I.',
-    'core.step.power': 'Stlačte tlačidlo napájania.',
+    'core.step.power': 'Stlačte tlačidlo napájania na skrinke.',
     'core.bios.noSignal': 'Žiadny signál',
     'core.bios.cpu': 'Procesor',
     'core.bios.memory': 'Pamäť',
@@ -144,11 +159,17 @@ viewport.appendChild(renderer.domElement);
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x15181d);
 
+const WALL_GAP = 1.5; // the camera starts at least this far from the walls, floor and ceiling of the room
+const roomBox = new THREE.Box3(
+  new THREE.Vector3(ROOM.minX, ROOM.floor, ROOM.minZ).addScalar(WALL_GAP),
+  new THREE.Vector3(ROOM.maxX, ROOM.ceiling, ROOM.maxZ).subScalar(WALL_GAP),
+);
+
 const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 100);
-camera.position.set(6.2, 8.8, 13.2);
+camera.position.set(6.2, 8.8, 13.2).clamp(roomBox.min, roomBox.max);
 
 const controls = new OrbitControls(camera, renderer.domElement);
-controls.target.set(4.4, 0, 0.8); // between the case and the side table: both in view
+controls.target.set(4.4, 0, 0.8).clamp(roomBox.min, roomBox.max); // between the case and the side table: both in view
 controls.enableDamping = true;
 controls.minDistance = 2; // camera.js sets the far limit
 controls.maxPolarAngle = Math.PI * 0.47;
@@ -176,19 +197,43 @@ function resize() {
 new ResizeObserver(resize).observe(viewport);
 
 const gui = new GUI({ title: t('core.settings'), container: viewport });
-gui.hide(); // the dock of ui.js shows it
+gui.hide(); // the gear menu of ui.js shows it
 
 // ============================================================
-// World: desk, case, monitor, side table
+// World: desk, case with its power button, monitor, side table
+// with the tablet that opens the shop
 // ============================================================
 const BOARD_Y = 0.12; // height of the motherboard's top surface
 const TABLE = { minX: 6.6, maxX: 12.6, minZ: -4.5, maxZ: 5.5 }; // side table top (y = 0), as deep as the desk
+const TABLET = { x: 8.05, z: 4.4, yaw: -0.2, tilt: 0.22 };      // front-left corner of the side table, screen leaning to the viewer
 
 const monitor = makeMonitor();
 monitor.group.position.set(0, 0, -3.4);
 const sideTable = makeSideTable(TABLE.maxX - TABLE.minX, TABLE.maxZ - TABLE.minZ);
 sideTable.position.set((TABLE.minX + TABLE.maxX) / 2, 0, (TABLE.minZ + TABLE.maxZ) / 2);
-scene.add(makeDesk(), makeCase(), monitor.group, sideTable);
+const pcCase = makeCase();
+const { powerButton, powerLed } = pcCase.userData;
+const tablet = makeTabletStand();
+scene.add(makeDesk(), pcCase, monitor.group, sideTable, tablet);
+
+// The tablet propped up on a small foot, its lower edge on the side table
+// out: Group at the tablet's place; userData.screen = material of its screen (MeshBasicMaterial)
+function makeTabletStand() {
+  const stand = new THREE.Group();
+  const device = makeTablet();
+  const { z: depth, x: width } = new THREE.Box3().setFromObject(device).getSize(new THREE.Vector3());
+  const rise = Math.sin(TABLET.tilt) * depth; // height of the far edge
+  device.rotation.x = TABLET.tilt;
+  device.position.y = rise / 2;
+  const foot = new THREE.Mesh(new THREE.BoxGeometry(width * 0.5, rise * 0.8, 0.06), new THREE.MeshStandardMaterial({ color: 0x2a2d33, roughness: 0.6 }));
+  foot.position.set(0, rise * 0.4, -0.3 * depth * Math.cos(TABLET.tilt));
+  foot.castShadow = true;
+  stand.add(device, foot);
+  stand.position.set(TABLET.x, 0, TABLET.z);
+  stand.rotation.y = TABLET.yaw;
+  stand.userData.screen = device.userData.screen.material;
+  return stand;
+}
 
 const outlines = new THREE.Group(); // red boxes around parts the check found wrong
 scene.add(outlines);
@@ -197,6 +242,7 @@ scene.add(outlines);
 // Events between modules: ctx.on(name, fn) / ctx.emit(name, ...args)
 //   update(dt, time) · ordered(items) · installed(slot) · removed(slot)
 //   buildChanged() · power(on) · reset() · hover(object | null)
+//   level(level | null) a level was entered or restarted / the start menu is back
 // ============================================================
 const listeners = {};
 
@@ -227,14 +273,15 @@ const SLOT_DEFS = [
   { id: 'psu', type: 'psu', x: -0.6, y: 0.04, z: 2.5, w: 1.5, d: 1.4 },
 ];
 const SCREWS = { board: 6, cooler: 4, ssd: 1, gpu: 2, psu: 4 }; // screws per part type until steps.js writes flags.screwsNeeded
-const GPU_SLOT_WATTS = 75; // a graphics card drawing more than the PCIe slot gives needs its own power cable
-const MARKER_IDLE = 0.3;   // opacity of a marker the carried part fits
+const MARKER_IDLE = 0.3;   // opacity of a marker the carried part may go to
 const MARKER_SNAP = 0.85;  // opacity of the marker the part has snapped to
+const MARKER_FITS = 0x4ade80;   // green: the carried part fits this slot
+const MARKER_MISFIT = 0xef4444; // red: it physically does not
 
 const slots = SLOT_DEFS.map(({ x, y, z, ...def }) => {
   const marker = new THREE.Mesh(
     new THREE.BoxGeometry(def.w, 0.03, def.d),
-    new THREE.MeshBasicMaterial({ color: 0x4ade80, transparent: true, opacity: MARKER_IDLE, depthWrite: false }),
+    new THREE.MeshBasicMaterial({ color: MARKER_FITS, transparent: true, opacity: MARKER_IDLE, depthWrite: false }),
   );
   marker.position.set(x, y + 0.02, z);
   marker.visible = false;
@@ -257,10 +304,15 @@ function slotFree(slot) {
   return !slot.part && needs(slot).every(id => slotById(id).part);
 }
 
-// Shows the green markers of the free slots a part type fits; no type hides all
-// in:  type – part type or undefined
-function showMarkers(type) {
-  for (const s of slots) s.marker.visible = s.type === type && slotFree(s);
+// Shows the markers of the free slots of a part's type: green where the part
+// fits, red where it physically does not (parts.js fitProblem); no part hides all
+// in:  part – the carried part or undefined
+function showMarkers(part) {
+  const build = part && getBuild();
+  for (const s of slots) {
+    s.marker.visible = s.type === part?.type && slotFree(s);
+    if (s.marker.visible) s.marker.material.color.setHex(fitProblem(part, s, build) ? MARKER_MISFIT : MARKER_FITS);
+  }
 }
 
 // ============================================================
@@ -269,13 +321,21 @@ function showMarkers(type) {
 const items = [];                           // unpacked parts: { part, mesh, clickable, rest, fp, where, home, slot }
 const delivery = { queue: [], box: null };  // orders on their way; box: { group, setOpen, parts (until unpacked), clickable }
 const clock = { start: null, frozenAt: null }; // build timer (ms): runs from the first order, stands still while powered
-let spent = 0;        // EUR of everything ordered
+let level = null;     // level being played (entry of LEVELS), null while the start menu is shown
+let ceiling = null;   // best result reachable in that level: { score, grade, parts }, null until levels.js has found it
+let graded = null;    // report of the last grade window of this level
+let spent = 0;        // EUR of everything ordered, parts that turned out not to fit included
 let powered = false;
-let carry = null;     // { item, target: slot | null } while a part is in the hand
+let carry = null;     // { item, target: slot | null, pos: Vector3, dip } while a part is in the hand
 
 // out: name of a part as shown to the player, e.g. "AMD Ryzen 5 5600"
 function fullName(part) {
   return `${part.brand} ${part.name}`;
+}
+
+// out: amount in euro, written the way the current language does it
+function money(eur) {
+  return new Intl.NumberFormat(getLang() === 'sk' ? 'sk-SK' : 'en-IE', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 }).format(eur);
 }
 
 // out: seconds of building since the first order
@@ -317,8 +377,10 @@ function getBuild() {
 
 // The task list for the UI, in building order. SSD and graphics card are
 // optional: once something was ordered they are listed only if bought;
-// the graphics power cable only for a card that needs one.
-// out: [{ key, params, done }]
+// the graphics power cable only for a card with a power socket. That step
+// is blocked while the power supply has no plug for the card: it cannot be
+// done, so the hint moves on (the check at power-on names the problem).
+// out: [{ key, params, done, blocked? }]
 function steps() {
   const b = getBuild();
   const ordered = clock.start !== null;
@@ -328,7 +390,7 @@ function steps() {
     { n: b[type]?.screws ?? 0, of: b[type]?.screwsNeeded ?? SCREWS[type] });
   const optional = (type, list) => (!ordered || owned.has(type) ? list : []);
   return [
-    step('order', ordered),
+    step('order', ordered, { budget: money(level?.budget ?? 0) }),
     step('unbox', ordered && !delivery.queue.length && !delivery.box?.parts.length),
     step('board', b.board),
     screws('boardScrews', 'board'),
@@ -345,7 +407,7 @@ function steps() {
     screws('psuScrews', 'psu'),
     step('cableMain', b.cables.main),
     step('cableCpu', b.cables.cpu),
-    ...(b.gpu?.part.watts > GPU_SLOT_WATTS ? [step('cableGpu', b.cables.gpu)] : []),
+    ...(b.gpu && b.gpu.part.conn !== 'none' ? [{ ...step('cableGpu', b.cables.gpu), blocked: !!cableProblem('gpu', b) }] : []),
     step('cableWall', b.cables.wall),
     step('switch', b.psu?.switchOn),
     step('power', powered),
@@ -353,16 +415,16 @@ function steps() {
 }
 
 // Shows the next thing to do in the hint line ("3/22 text": ui.js turns the
-// leading counter into a badge) and redraws the UI
+// leading counter into a badge; no hint without a level) and redraws the UI
 function refreshUI() {
   const list = steps();
-  const next = list.findIndex(s => !s.done);
+  const next = list.findIndex(s => !s.done && !s.blocked);
   const hint = carry ? t('core.hint.carry') : next === -1 ? t('core.hint.done') : `${next + 1}/${list.length} ${t(list[next].key, list[next].params)}`;
-  ctx.ui.setHint(hint);
+  ctx.ui.setHint(level ? hint : null); // nothing to do while the start menu is shown
   ctx.ui.refresh();
 }
 
-// Changes the interaction mode. in: mode – 'idle' | 'carry' | 'cable' | 'busy'
+// Changes the interaction mode. in: mode – 'idle' | 'carry' | 'cable' | 'tool' | 'busy'
 function setMode(mode) {
   ctx.mode = mode;
   dropHover();
@@ -438,7 +500,8 @@ function setGhost(mesh, on) {
 // place of a row-by-row scan, so the table stays a tidy grid.
 // ============================================================
 const BOX_SPOT = new THREE.Vector3(9.6, 0, -3.1);                     // the delivery box lands at the far end
-const PARTS_ZONE = { minX: 6.75, maxX: 12.45, minZ: -1.7, maxZ: 5.35 }; // the rest of the table is for parts
+const PARTS_ZONE = { minX: 6.75, maxX: 12.45, minZ: -1.7, maxZ: 5.35 }; // the rest of the table is for parts,
+const TABLET_RECT = rectOf(tablet);                                    // except where the tablet stands
 const GAP = 0.15;        // free space kept around a part
 const SCAN_STEP = 0.1;   // grid of candidate places
 const UPRIGHT = new THREE.Quaternion();
@@ -454,6 +517,12 @@ function overlap(a, b) {
   return w > 0 && d > 0 ? w * d : 0;
 }
 
+// out: rectangle { minX, maxX, minZ, maxZ } an object covers on the table
+function rectOf(object) {
+  const { min, max } = new THREE.Box3().setFromObject(object);
+  return { minX: min.x, maxX: max.x, minZ: min.z, maxZ: max.z };
+}
+
 // out: rectangle a part with footprint fp covers when its origin is at pos
 function rectAt(fp, pos) {
   return { minX: pos.x + fp.minX, maxX: pos.x + fp.maxX, minZ: pos.z + fp.minZ, maxZ: pos.z + fp.maxZ };
@@ -465,7 +534,7 @@ function rectAt(fp, pos) {
 function findSpot(item, near) {
   const { fp } = item;
   const [w, d] = [fp.maxX - fp.minX, fp.maxZ - fp.minZ];
-  const taken = items.filter(other => other !== item && other.home).map(other => rectAt(other.fp, other.home));
+  const taken = [TABLET_RECT, ...items.filter(other => other !== item && other.home).map(other => rectAt(other.fp, other.home))];
   const originAt = (x, z) => new THREE.Vector3(x - fp.minX, -fp.minY, z - fp.minZ); // (x, z): rectangle corner
   let best = { x: PARTS_ZONE.minX, z: PARTS_ZONE.minZ };
   let bestCost = Infinity;
@@ -486,6 +555,7 @@ function findSpot(item, near) {
 // ============================================================
 // Order → delivery box → unpacking
 // ============================================================
+const SCREEN_DIM = 0.55;     // darkest point of the tablet screen's pulse (1 = full brightness)
 const DROP_HEIGHT = 7;       // the box falls from here onto the side table
 const DELIVERY_DELAY = 0.7;  // seconds between paying and the box arriving
 const FLAPS_TIME = 0.5;      // seconds the flaps take to open
@@ -528,18 +598,34 @@ function makeItem(part, at) {
   return item;
 }
 
-// actions.order: pays for the parts and sends a box with them
+// Every frame: the tablet's screen pulses softly from the start of a level until its first order
+// in:  time – game time (seconds)
+function updateTablet(time) {
+  const calling = level && clock.start === null;
+  tablet.userData.screen.color.setScalar(calling ? THREE.MathUtils.mapLinear(Math.sin(time * 3), -1, 1, SCREEN_DIM, 1) : 1);
+}
+
+// actions.order: pays for the parts and sends a box with them, unless they
+// cost more than what is left of the level's budget
 // in:  order – [{ part, qty }]
+// out: true when the order was taken
 function orderParts(order) {
   const parts = order.flatMap(({ part, qty }) => Array(qty).fill(part));
-  if (!parts.length) return;
-  spent += parts.reduce((sum, part) => sum + part.price, 0);
+  const total = parts.reduce((sum, part) => sum + part.price, 0);
+  if (!level || !parts.length) return false;
+  if (total > level.budget - spent) {
+    ctx.audio.play('error');
+    ctx.ui.toast(t('core.toast.overBudget', { total: money(total), left: money(level.budget - spent), budget: money(level.budget) }), 'error');
+    return false;
+  }
+  spent += total;
   clock.start ??= performance.now();
   delivery.queue.push(parts);
   ctx.audio.play('cash');
   emit('ordered', order);
   refreshUI();
   after(DELIVERY_DELAY, deliverNext);
+  return true;
 }
 
 // Drops the box of the next waiting order onto the side table (one box at a time)
@@ -605,7 +691,13 @@ function removeBox() {
 const CARRY_Y = 0.9;     // height the carried part floats at (above the case walls)
 const SNAP_LIFT = 0.5;   // height above a slot the part snaps to
 const SNAP_REACH = 0.25; // how far outside a slot marker the pointer still snaps
-const CARRY_AREA = { minX: -6.5, maxX: 13, minZ: -5, maxZ: 6 }; // the part stays over desk and side table
+const BUMP_TIME = 0.45;  // seconds a part that does not fit bounces over its slot
+const BUMP_DEPTH = 0.7;  // scale of that bounce (the first dip is about half of it)
+const WALL_REACH = 0.8;   // a carried part stays this far from the walls of the room
+const CARRY_AREA = {     // the part stays over desk and side table
+  minX: Math.max(-6.5, ROOM.minX + WALL_REACH), maxX: Math.min(13, ROOM.maxX - WALL_REACH),
+  minZ: Math.max(-5, ROOM.minZ + WALL_REACH), maxZ: Math.min(6, ROOM.maxZ - WALL_REACH),
+};
 const CLICKS_IN = new Set(['ram', 'ssd', 'gpu']); // these latch in their slot, the others are laid down
 const UP = new THREE.Vector3(0, 1, 0);
 const levelPlane = new THREE.Plane(UP, 0); // horizontal plane, moved to the height needed
@@ -624,11 +716,11 @@ function hitLevel(ray, y, target) {
 // Takes a part into the hand. in: item – a part on the table or just taken out of a slot
 function pickUp(item) {
   const { part, mesh } = item;
-  carry = { item, target: null };
+  carry = { item, target: null, pos: mesh.position.clone(), dip: 0 }; // dip: height offset of the "does not fit" bounce
   item.where = 'hand';
   carryGoal.copy(mesh.position).setY(CARRY_Y);
   setGhost(mesh, true);
-  showMarkers(part.type);
+  showMarkers(part);
   ctx.audio.play('pickup');
   setMode('carry');
   if (slots.some(s => s.marker.visible)) return;
@@ -681,7 +773,7 @@ function updateCarry(dt) {
     }
   }
   const k = 1 - Math.exp(-16 * dt);
-  mesh.position.lerp(carryGoal, k);
+  mesh.position.copy(carry.pos.lerp(carryGoal, k)).y += carry.dip;
   mesh.quaternion.slerp(UPRIGHT, k);
   for (const s of slots) s.marker.material.opacity = s === carry.target ? MARKER_SNAP : MARKER_IDLE;
 }
@@ -703,10 +795,22 @@ function carryClick(event) {
   return !!onTable;
 }
 
-// Puts the carried part into a slot if every install guard agrees;
-// a guard's message is shown and the part stays in the hand.
+// The carried part does not go into the slot it was clicked on: it dips
+// towards the slot, springs back (a decaying sine) and stays in the hand.
+// in:  problem – { key, params } from fitProblem
+function bumpBack(problem) {
+  const held = carry;
+  ctx.audio.play('error');
+  ctx.ui.toast(t(problem.key, problem.params), 'error');
+  tween(BUMP_TIME, k => (held.dip = -BUMP_DEPTH * Math.exp(-4 * k) * Math.sin(3 * Math.PI * k)));
+}
+
+// Puts the carried part into a slot if it physically fits and every install
+// guard agrees; otherwise the reason is shown and the part stays in the hand.
 // in:  item – carried item, slot – free slot of its type
 function install(item, slot) {
+  const misfit = fitProblem(item.part, slot, getBuild());
+  if (misfit) return bumpBack(misfit);
   const refusal = ctx.guards.install.map(guard => guard(item.part, slot)).find(Boolean);
   if (refusal) return warn(refusal);
   letGo();
@@ -760,12 +864,20 @@ function takeOut(slot) {
 // Check, power, grade, reset
 // ============================================================
 const GRADE_DELAY = 2.5;  // seconds from power-on to the grade window
-const BLINK_TIME = 2.5;   // seconds the debug LED blinks after a failed start
+const BLINK_TIME = 2.5;   // seconds the LEDs blink after a failed start
+const DEBUG_BLINKS = 4;   // half-periods per second of the board's red debug LED
+const POWER_BLINKS = 1.6; // ... and of the slower LED ring of the power button
+const PRESS_TIME = 0.18;  // seconds the power button takes to go down and come back
+const PRESS_DEPTH = 0.02; // how far it goes down
+const BUTTON_Y = powerButton.position.y;
 const LED_WHITE = new THREE.Color(0xf4f8ff);
 const LED_ICE = new THREE.Color(0x7dd3fc);
 const fx = { spin: [], leds: [] }; // fan rotors and LED strips of the running PC
 let gradeAt = 0;     // game time at which the grade window opens (0 = not pending)
-let blinkFor = 0;    // seconds the debug LED still blinks
+let blinkFor = 0;    // seconds the LEDs still blink
+
+powerLed.emissive.copy(LED_WHITE); // dark until its emissiveIntensity is raised
+powerLed.emissiveIntensity = 0;
 
 // Removes the red outlines of the last check
 function clearOutlines() {
@@ -775,7 +887,7 @@ function clearOutlines() {
   }
 }
 
-// actions.check: checks the build, outlines wrong parts in red, shows the list
+// actions.check: checks the build and outlines wrong parts in red
 // out: result of checkBuild
 function check() {
   const result = checkBuild(getBuild());
@@ -784,7 +896,6 @@ function check() {
     const { mesh } = slotById(id);
     if (mesh) outlines.add(new THREE.Box3Helper(new THREE.Box3().setFromObject(mesh).expandByScalar(0.04), 0xff4d4d));
   }
-  ctx.ui.showCheck(result);
   return result;
 }
 
@@ -837,7 +948,9 @@ function setPower(onNow) {
 }
 
 // Every frame: spinning fans, the calm white ↔ ice blue LED gradient, the
-// blinking debug LED after a failed start and the delayed grade window.
+// delayed grade window, the LED ring of the power button (lit while the PC
+// runs) and, after a failed start, its slow blink with the fast red blink of
+// the board's debug LED.
 // in:  dt – frame time, time – game time (seconds)
 function updatePower(dt, time) {
   if (powered) {
@@ -849,16 +962,31 @@ function updatePower(dt, time) {
     if (gradeAt && time >= gradeAt) {
       gradeAt = 0;
       ctx.audio.play('ok');
-      ctx.ui.showGrade(gradeBuild(getBuild()));
+      showGrade();
     }
   }
-  if (!blinkFor) return;
+  const failing = blinkFor > 0;
   blinkFor = Math.max(0, blinkFor - dt);
-  slotById('board').mesh?.userData.debugLed.emissive.setHex(Math.floor(blinkFor * 4) % 2 ? 0xff2020 : 0x000000);
+  powerLed.emissiveIntensity = powered || Math.floor(blinkFor * POWER_BLINKS) % 2 ? 1 : 0;
+  if (failing) slotById('board').mesh?.userData.debugLed.emissive.setHex(Math.floor(blinkFor * DEBUG_BLINKS) % 2 ? 0xff2020 : 0x000000);
 }
 
-// actions.power: the power button. Off → on only if the check passes;
-// otherwise the debug LED blinks and the first error is named.
+// Grades the running build for its level and opens the grade window. A score
+// above the stored one becomes the level's new best; the best result
+// reachable with the budget is added when levels.js has it (see findCeiling).
+function showGrade() {
+  const report = gradeBuild(getBuild(), level);
+  const results = progress();
+  const { score, grade } = report;
+  Object.assign(report, { level, isBest: score > (results[level.id]?.score ?? -1), best: ceiling });
+  if (report.isBest) saveProgress({ ...results, [level.id]: { score, grade } });
+  graded = report;
+  dropHover(); // the window may open under the resting pointer
+  ctx.ui.showGrade(report);
+}
+
+// actions.power: switches the PC. Off → on only if the check passes; otherwise
+// the LEDs blink, the check window opens and the first error is named.
 function togglePower() {
   if (powered) {
     setPower(false);
@@ -869,6 +997,8 @@ function togglePower() {
     const first = result.items.find(item => item.level === 'error');
     blinkFor = BLINK_TIME;
     ctx.audio.play('error');
+    dropHover(); // the window may open under the resting pointer
+    ctx.ui.showCheck(result);
     return ctx.ui.toast(t('core.toast.bootFail', { reason: t(first.key, first.params) }), 'error');
   }
   setPower(true);
@@ -876,11 +1006,19 @@ function togglePower() {
   ctx.ui.toast(t('core.toast.booted'), 'ok');
 }
 
-// actions.reset: back to an empty desk – parts, box, flags, cables, money and timer
-function reset() {
+// Click on the power button of the case: it goes down and comes back, the PC is switched
+function pressPower() {
+  ctx.audio.play('click');
+  tween(PRESS_TIME, k => (powerButton.position.y = BUTTON_Y - PRESS_DEPTH * Math.sin(Math.PI * k)));
+  togglePower();
+}
+
+// Back to an empty desk: parts, box, flags, cables, money and timer (the level stays)
+function clearGame() {
   if (powered) setPower(false);
   if (carry) letGo();
   tweens.length = 0;
+  powerButton.position.y = BUTTON_Y;
   for (const slot of [...slots].reverse()) { // parts on top first
     if (slot.part) emit('removed', slot);
     Object.assign(slot, { part: null, mesh: null, flags: {} });
@@ -897,10 +1035,91 @@ function reset() {
   Object.keys(ctx.cables).forEach(name => (ctx.cables[name] = false));
   spent = 0;
   blinkFor = 0;
+  graded = null;
   setMode('idle');
   emit('reset');
   emit('buildChanged');
+}
+
+// actions.reset: clears the desk and says so
+function reset() {
+  clearGame();
   ctx.ui.toast(t('core.toast.reset'), 'info');
+}
+
+// ============================================================
+// Levels: each one is a budget and a goal (levels.js); the best
+// result per level is kept in localStorage.
+// ============================================================
+const PROGRESS_KEY = 'pcb-progress';
+
+// out: best results so far, { [level id]: { score, grade } }
+function progress() {
+  try {
+    return JSON.parse(localStorage.getItem(PROGRESS_KEY)) ?? {};
+  } catch {
+    return {};
+  }
+}
+
+// Stores the best results; a browser without storage just forgets them
+// in:  results – { [level id]: { score, grade } }
+function saveProgress(results) {
+  try {
+    localStorage.setItem(PROGRESS_KEY, JSON.stringify(results));
+  } catch { /* private mode: nothing to keep */ }
+}
+
+// Asks levels.js for the best result reachable in the current level. The
+// search runs beside the game and never holds the grade window back: a
+// result that comes after the window opened is added to it then.
+function findCeiling() {
+  const asked = level;
+  ceiling = null;
+  Promise.resolve().then(() => bestScore(asked)).then(best => {
+    if (level !== asked) return;
+    ceiling = best;
+    if (!graded || graded.best || !powered) return;
+    graded.best = best;
+    ctx.ui.showGrade(graded);
+  }).catch(error => console.warn('bestScore failed', error));
+}
+
+// Clears the desk and makes a level (or none) the current one
+// in:  next – entry of LEVELS or null for the start menu
+function enterLevel(next) {
+  clearGame();
+  level = next;
+  if (level) findCeiling();
+  emit('level', level);
+  refreshUI();
+}
+
+// Toast naming the current level and its budget. in: key – message key
+function announceLevel(key) {
+  ctx.ui.toast(t(key, { name: t(level.nameKey), budget: money(level.budget) }), 'info');
+}
+
+// actions.startLevel: enters a level with an empty desk and the full budget
+// in:  id – level id (1..5)
+function startLevel(id) {
+  const next = LEVELS.find(entry => entry.id === id);
+  if (!next) return;
+  enterLevel(next);
+  announceLevel('core.toast.level');
+}
+
+// actions.restartLevel: the same level again from the start
+function restartLevel() {
+  if (!level) return;
+  enterLevel(level);
+  announceLevel('core.toast.restart');
+}
+
+// actions.giveUp: leaves the level, back to the start menu
+function giveUp() {
+  enterLevel(null);
+  ctx.ui.showMenu();
 }
 
 // ============================================================
@@ -997,24 +1216,37 @@ function onPointerDown(event) {
 
 // Left button released: a click if the pointer hardly moved since pointerdown
 // (else it was a camera drag). The click goes to the carried part first,
-// then to the clickable under the pointer.
+// then to the clickable under the pointer; after it the hover is looked up again.
 // in:  event – pointerup event
 function onPointerUp(event) {
   const clicked = press && event.button === 0 && Math.hypot(event.clientX - press.x, event.clientY - press.y) < CLICK_TRAVEL;
   press = null;
   if (!clicked || (carry && carryClick(event))) return;
   const found = pickClickable(event);
-  found?.entry.onClick(found.hit, event);
+  if (!found) return;
+  found.entry.onClick(found.hit, event);
+  // the click may have changed what is under the resting pointer: a window opened there, a tooltip has a new text
+  if (document.elementFromPoint(event.clientX, event.clientY) === renderer.domElement) onPointerMove(event);
+  else dropHover();
 }
 
 window.addEventListener('pointermove', onPointerMove);
 window.addEventListener('pointerdown', onPointerDown);
 window.addEventListener('pointerup', onPointerUp);
+window.addEventListener('blur', dropHover);
+document.documentElement.addEventListener('pointerleave', dropHover); // the pointer left the window
 window.addEventListener('keydown', event => {
   if (event.key !== 'Escape' || !carry) return;
   event.stopImmediatePropagation(); // this Esc is used up: ui.js must not close a window with it as well
   putOnTable(carry.item);
 });
+
+// ============================================================
+// Things on the desk that are always there to click
+// ============================================================
+const inLevel = () => !!level; // behind the start menu nothing reacts
+clickables.add({ object: tablet, enabled: inLevel, tooltip: () => t('core.tip.tablet'), onClick: () => ctx.ui.openShop() });
+clickables.add({ object: powerButton, enabled: inLevel, tooltip: () => t(powered ? 'core.tip.powerOff' : 'core.tip.powerOn'), onClick: pressPower });
 
 // ============================================================
 // Shared context and feature modules. Every module gets ctx, adds
@@ -1030,13 +1262,17 @@ const ctx = {
   cables: { main: false, cpu: false, gpu: false, wall: false }, // written by steps.js
   getBuild,
   mode: 'idle', setMode,
+  tool: null, // 'screwdriver' | 'paste' while mode is 'tool' (written by steps.js)
   pointerRay, clickables,
   guards: { install: [whilePowered], remove: [whilePowered] },
-  actions: { order: orderParts, check, power: togglePower, reset },
+  actions: { order: orderParts, check, power: togglePower, reset, startLevel, restartLevel, giveUp },
   game: {
     get spent() { return spent; },
     get powered() { return powered; },
-    inventory, steps,
+    get level() { return level; },
+    get budget() { return level?.budget ?? 0; },
+    get left() { return (level?.budget ?? 0) - spent; },
+    inventory, steps, progress,
   },
   ui: null,     // set below from initUI
   audio: null,  // set below from initAudio
@@ -1062,6 +1298,7 @@ initViews(ctx);
 
 on('buildChanged', () => {
   clearOutlines();
+  if (carry) showMarkers(carry.item.part); // what fits may have changed
   refreshUI();
 });
 onLangChange(() => {
@@ -1084,6 +1321,7 @@ renderer.setAnimationLoop(timestamp => {
   const time = timer.getElapsed();
   updateTweens(dt);
   updateCarry(dt);
+  updateTablet(time);
   updatePower(dt, time);
   emit('update', dt, time);
   controls.update();

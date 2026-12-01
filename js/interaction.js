@@ -5,7 +5,7 @@
  * flight of a part along a CatmullRomCurve3 path (L09/10), used for
  * installing, unpacking and putting parts back on the side table.
  * Author:  Andrii Kolomiiets
- * Version: 3.0, 2026-12-01
+ * Version: 3.1, 2026-12-01
  */
 import { addMessages } from './i18n.js';
 import { guiLabel } from './environment.js';
@@ -69,13 +69,17 @@ export function initInteraction(ctx) {
     delete m.userData.originalColor;
   }
 
-  // Steps the hover fade of every touched part. Materials are looked up
-  // each frame, so a global material swap mid-hover still gets the glow.
-  // LED strips and the board's debug LED are skipped: main.js drives them.
+  // Steps the hover fade of every touched part. Only the part root is
+  // scaled, so whatever hangs on it (screws, marker rings) grows with it.
+  // A part glows only while nothing is in the hand (mode 'idle'): with a
+  // tool, a cable or another part held it could not be picked up anyway.
+  // Materials are looked up each frame, so a global material swap mid-hover
+  // still gets the glow. LED strips and the board's debug LED are skipped:
+  // main.js drives them.
   // in:  dt – frame time in seconds
   function updateHover(dt) {
     for (const [root, state] of fading) {
-      state.t = THREE.MathUtils.damp(state.t, root === hovered ? 1 : 0, 12, dt);
+      state.t = THREE.MathUtils.damp(state.t, root === hovered && ctx.mode === 'idle' ? 1 : 0, 12, dt);
       if (root !== hovered && state.t < 0.005) {
         state.mats.forEach(restore);
         root.scale.setScalar(1);
