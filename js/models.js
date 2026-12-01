@@ -5,7 +5,7 @@
  * Each part model has its origin at the bottom centre of the place
  * where it plugs in, so it can be dropped straight onto a slot.
  * Author:  Andrii Kolomiiets
- * Version: 1.0, 2026-12-01
+ * Version: 2.0, 2026-12-01
  */
 import * as THREE from 'three';
 
@@ -73,20 +73,62 @@ export function makeFan(radius, color = 0x2b2d31) {
 // ============================================================
 // Environment: desk, case, motherboard, monitor, cables
 // ============================================================
+// Desk, 12 × 10 units, top surface at y = 0, legs down to the floor (y = -7.5).
+// out: Group "desk"; its top mesh "deskTop" gets a wood texture in environment.js
 export function makeDesk() {
-  return box(12, 0.3, 10, mat(0x5a4636, { roughness: 0.85 }), 0, -0.3, 0.5);
+  const g = new THREE.Group();
+  g.name = 'desk';
+  const top = box(12, 0.3, 10, mat(0x5a4636, { roughness: 0.85 }), 0, -0.3, 0.5);
+  top.name = 'deskTop';
+  g.add(top);
+  const legMat = mat(0x24262a, { metalness: 0.6, roughness: 0.4 });
+  for (const x of [-5.6, 5.6]) for (const z of [-4.1, 5.1]) g.add(box(0.4, 7.2, 0.4, legMat, x, -7.5, z));
+  return g;
 }
 
-// Tower case lying on its side with the side panel removed
+// Tower case lying on its side: steel walls, a glass rim on top of them and
+// a glass side panel on a hinge (parent-child: hinge Group → panel Group →
+// glass + frame + handle).
+// out: Group "case"; walls share material "caseShell" (carbon texture in
+//      environment.js); hinge Group "casePanelHinge" turns around z to open
 export function makeCase() {
   const g = new THREE.Group();
+  g.name = 'case';
   const steel = mat(0x2c3036, { metalness: 0.5, roughness: 0.55 });
+  const shell = mat(0x2c3036, { metalness: 0.4, roughness: 0.5 });
+  shell.name = 'caseShell';
   const H = 0.7;
   g.add(box(3.0, 0.04, 5.0, steel, 0, 0, 0.8));    // motherboard tray
-  g.add(box(0.04, H, 5.0, steel, -1.5, 0, 0.8));   // rear wall (I/O side)
-  g.add(box(0.04, H, 5.0, steel, 1.5, 0, 0.8));    // front wall
-  g.add(box(3.0, H, 0.04, steel, 0, 0, -1.7));     // top wall
-  g.add(box(3.0, H, 0.04, steel, 0, 0, 3.3));      // bottom wall (PSU end)
+  g.add(box(0.04, H, 5.0, shell, -1.5, 0, 0.8));   // rear wall (I/O side)
+  g.add(box(0.04, H, 5.0, shell, 1.5, 0, 0.8));    // front wall
+  g.add(box(3.0, H, 0.04, shell, 0, 0, -1.7));     // top wall
+  g.add(box(3.0, H, 0.04, shell, 0, 0, 3.3));      // bottom wall (PSU end)
+
+  // glass rim above the steel walls, tall enough for the GPU and its cable
+  const TOP = 1.8;
+  const glassMat = mat(0x9fc3d8, { transparent: true, opacity: 0.18, roughness: 0.05, metalness: 0, depthWrite: false });
+  const glassBox = (w, h, d, x, y, z) => {
+    const m = box(w, h, d, glassMat, x, y, z);
+    m.castShadow = false;
+    return m;
+  };
+  g.add(glassBox(0.015, TOP - H, 5.0, -1.5, H, 0.8), glassBox(0.015, TOP - H, 5.0, 1.5, H, 0.8),
+    glassBox(3.0, TOP - H, 0.015, 0, H, -1.7), glassBox(3.0, TOP - H, 0.015, 0, H, 3.3));
+
+  // hinge on the top edge of the rear side; the panel extends along +x from it
+  const hinge = new THREE.Group();
+  hinge.name = 'casePanelHinge';
+  hinge.position.set(-1.5, TOP, 0.8);
+  const panel = new THREE.Group();
+  panel.position.x = 1.5;
+  const glass = glassBox(2.96, 0.015, 4.96);
+  const frame = mat(0x15171a, { metalness: 0.6, roughness: 0.35 });
+  panel.add(glass,
+    box(3.0, 0.03, 0.06, frame, 0, 0, -2.47), box(3.0, 0.03, 0.06, frame, 0, 0, 2.47),
+    box(0.06, 0.03, 5.0, frame, -1.47, 0, 0), box(0.06, 0.03, 5.0, frame, 1.47, 0, 0),
+    box(0.05, 0.06, 0.6, mat(0xb9bec4, { metalness: 0.8, roughness: 0.3 }), 1.42, 0.03, 0.8)); // handle
+  hinge.add(panel);
+  g.add(hinge);
   return g;
 }
 
