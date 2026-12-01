@@ -249,6 +249,12 @@ button.dock-item:hover { color: var(--fg); background: var(--tile-hover); }
   -webkit-text-stroke: 2.5px rgb(10 13 18 / 0.72); /* dark outline: readable on a bright table too */
   paint-order: stroke fill;
   pointer-events: none;
+  /* soft dark haze behind the lines, no border: keeps them readable over parts on the table */
+  padding: 14px 16px;
+  right: 0;
+  bottom: 0;
+  background: radial-gradient(ellipse at 100% 100%, rgb(10 13 18 / 0.62) 0%, rgb(10 13 18 / 0.38) 55%, transparent 100%);
+  border-top-left-radius: 48px;
 }
 .legend .keys { display: flex; justify-content: flex-end; gap: 3px; filter: drop-shadow(0 1px 3px rgb(0 0 0 / 0.6)); }
 .legend kbd { min-width: 22px; padding: 2px 5px 3px; background: rgb(24 29 38 / 0.9); border-color: var(--line-strong); text-align: center; text-shadow: none; -webkit-text-stroke: 0; }

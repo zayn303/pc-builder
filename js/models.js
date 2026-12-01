@@ -341,22 +341,24 @@ export function makeDesk() {
   return g;
 }
 
-// Side table where the delivery box lands: 6 × 8, top surface at y = 0,
-// origin at the top centre, legs down to the floor (y = -7.5).
+// Side table where the delivery box lands: top surface at y = 0, origin at
+// the top centre, legs down to the floor (y = -7.5).
+// in:  w, d – size of the top along x and z
 // out: Group "sideTable" with the top mesh "sideTableTop"
-export function makeSideTable() {
+export function makeSideTable(w = 6, d = 8) {
   const g = new THREE.Group();
   g.name = 'sideTable';
-  const laminate = skin(surface('table|top', 6, 8, 'brushed', '#d8d2c6', null, 128), 0, { roughness: 0.7 });
-  const top = box(6, 0.2, 8, faceMats(mat(0xb9b2a4, { roughness: 0.7 }), { 2: laminate }), 0, -0.2, 0);
+  const laminate = skin(surface(`table|top|${w}|${d}`, w, d, 'brushed', '#d8d2c6', null, 128), 0, { roughness: 0.7 });
+  const top = box(w, 0.2, d, faceMats(mat(0xb9b2a4, { roughness: 0.7 }), { 2: laminate }), 0, -0.2, 0);
   top.name = 'sideTableTop';
   g.add(top);
   const steel = mat(0x3a3e45, { metalness: 0.3, roughness: 0.5 });
-  for (const x of [-2.75, 2.75]) {
-    for (const z of [-3.75, 3.75]) g.add(box(0.3, 7.3, 0.3, steel, x, -7.5, z));
-    g.add(box(0.2, 0.3, 7.2, steel, x, -0.5, 0), box(0.12, 0.12, 7.2, steel, x, -5.5, 0)); // apron and foot rail
+  const [lx, lz] = [w / 2 - 0.25, d / 2 - 0.25]; // leg centres
+  for (const x of [-lx, lx]) {
+    for (const z of [-lz, lz]) g.add(box(0.3, 7.3, 0.3, steel, x, -7.5, z));
+    g.add(box(0.2, 0.3, 2 * lz - 0.3, steel, x, -0.5, 0), box(0.12, 0.12, 2 * lz - 0.3, steel, x, -5.5, 0)); // apron and foot rail
   }
-  for (const z of [-3.75, 3.75]) g.add(box(5.2, 0.3, 0.2, steel, 0, -0.5, z));
+  for (const z of [-lz, lz]) g.add(box(2 * lx - 0.3, 0.3, 0.2, steel, 0, -0.5, z));
   return g;
 }
 

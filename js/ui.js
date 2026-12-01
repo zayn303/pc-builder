@@ -8,7 +8,7 @@
  * Version: 3.0, 2026-12-01
  */
 import { addMessages, t, getLang, setLang, onLangChange } from './i18n.js';
-import { CATEGORIES, CATALOG, partSpec } from './parts.js';
+import { CATEGORIES, CATALOG, partSpec, checkBuild } from './parts.js';
 
 // ============================================================
 // Texts. "[...]" in a controls line is drawn as a key cap.
@@ -851,10 +851,15 @@ export function initUI(ctx) {
   // ============================================================
   let refreshQueued = false;
 
-  // Redraws everything that shows game state (dock, shop, tasks)
+  // Redraws everything that shows game state (dock, shop, tasks); an open
+  // check window is checked again so it never shows an outdated list
   function refresh() {
     syncDock();
     for (const id of ['shop', 'tasks']) if (wins[id].isOpen()) wins[id].draw();
+    if (wins.check.isOpen() && ctx.getBuild) {
+      lastCheck = checkBuild(ctx.getBuild());
+      wins.check.draw();
+    }
   }
 
   // Game events redraw the UI once per frame, however many arrive

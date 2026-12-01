@@ -182,11 +182,11 @@ gui.hide(); // the dock of ui.js shows it
 // World: desk, case, monitor, side table
 // ============================================================
 const BOARD_Y = 0.12; // height of the motherboard's top surface
-const TABLE = { minX: 6.6, maxX: 12.6, minZ: -3.5, maxZ: 4.5 }; // side table top (y = 0)
+const TABLE = { minX: 6.6, maxX: 12.6, minZ: -4.5, maxZ: 5.5 }; // side table top (y = 0), as deep as the desk
 
 const monitor = makeMonitor();
 monitor.group.position.set(0, 0, -3.4);
-const sideTable = makeSideTable();
+const sideTable = makeSideTable(TABLE.maxX - TABLE.minX, TABLE.maxZ - TABLE.minZ);
 sideTable.position.set((TABLE.minX + TABLE.maxX) / 2, 0, (TABLE.minZ + TABLE.maxZ) / 2);
 scene.add(makeDesk(), makeCase(), monitor.group, sideTable);
 
@@ -437,8 +437,8 @@ function setGhost(mesh, on) {
 // (its footprint at its home spot); new parts get the first free
 // place of a row-by-row scan, so the table stays a tidy grid.
 // ============================================================
-const BOX_SPOT = new THREE.Vector3(9.6, 0, -2.1);                     // the delivery box lands at the far end
-const PARTS_ZONE = { minX: 6.75, maxX: 12.45, minZ: -0.7, maxZ: 4.35 }; // the rest of the table is for parts
+const BOX_SPOT = new THREE.Vector3(9.6, 0, -3.1);                     // the delivery box lands at the far end
+const PARTS_ZONE = { minX: 6.75, maxX: 12.45, minZ: -1.7, maxZ: 5.35 }; // the rest of the table is for parts
 const GAP = 0.15;        // free space kept around a part
 const SCAN_STEP = 0.1;   // grid of candidate places
 const UPRIGHT = new THREE.Quaternion();

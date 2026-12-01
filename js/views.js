@@ -4,7 +4,7 @@
  * an "Inspection camera" inset with scissor + viewport, an orthographic
  * camera on a CatmullRom path, a CameraHelper and the "Cameras" lil-gui folder.
  * Author:  Andrii Kolomiiets
- * Version: 2.0, 2026-12-01
+ * Version: 3.0, 2026-12-01
  */
 
 const CASE_CENTER = [0, 0.35, 0.8]; // middle of the case interior
