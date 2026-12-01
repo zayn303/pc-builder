@@ -2,12 +2,12 @@
  * PC Builder 3D – models.js
  * Procedural 3D models built from Three.js primitives and canvas textures:
  * desk, case, monitor, cables, every purchasable part, screws, thermal
- * paste, cable plugs, the delivery box, side table and power strip, plus
- * the two tools loaded from OBJ + MTL files.
+ * paste, cable plugs, the delivery box, side table, power strip, wall
+ * outlet and shop tablet, plus the two tools loaded from OBJ + MTL files.
  * Each part model has its origin at the bottom centre of the place where
  * it plugs in, so it can be dropped straight onto a slot.
  * Author:  Andrii Kolomiiets
- * Version: 3.0, 2026-12-01
+ * Version: 3.1, 2026-12-01
  */
 import * as THREE from 'three';
 import { MTLLoader } from 'three/addons/loaders/MTLLoader.js';
@@ -57,6 +57,22 @@ function faceMats(base, special) {
   return Array.from({ length: 6 }, (_, i) => special[i] ?? base);
 }
 
+// Outline of a rectangle w × h with corners of radius r, centred on the origin
+function roundedRect(w, h, r) {
+  const x = w / 2, y = h / 2;
+  return new THREE.Shape()
+    .moveTo(-x + r, -y).lineTo(x - r, -y).absarc(x - r, -y + r, r, -Math.PI / 2, 0)
+    .lineTo(x, y - r).absarc(x - r, y - r, r, 0, Math.PI / 2)
+    .lineTo(-x + r, y).absarc(-x + r, y - r, r, Math.PI / 2, Math.PI)
+    .lineTo(-x, -y + r).absarc(-x + r, -y + r, r, Math.PI, Math.PI * 1.5);
+}
+
+// Flat plate cut from a shape (holes included), in the xy plane from z = 0 to z = depth.
+// material may be [faces, edge]
+function plate(shape, depth, material) {
+  return solid(new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: false, curveSegments: 24 }), material, 0, 0, 0);
+}
+
 // ============================================================
 // Procedural textures: painted once on a canvas, cached by key,
 // so equal parts share one texture
@@ -96,6 +112,22 @@ function canvasTexture(key, w, h, paint) {
     textures.set(key, texture);
   }
   return textures.get(key);
+}
+
+// Marks the texture cache before a throw-away model of a part is built (a shop
+// picture), so the textures printed for that part alone can be freed afterwards
+// and a picture of every catalog part does not keep them all in memory.
+// in:  part – the part about to be built (its own texture keys start with its id)
+// out: release() – disposes and forgets that part's textures painted since the
+//      mark; textures that existed before (a model in the scene uses them) and
+//      the ones shared between parts stay cached
+export function textureCheckpoint(part) {
+  const known = new Set(textures.keys());
+  return () => textures.forEach((texture, key) => {
+    if (known.has(key) || !key.startsWith(`${part.id}|`)) return;
+    texture.dispose();
+    textures.delete(key);
+  });
 }
 
 // Text on a canvas, vertically centred on y; maxWidth squeezes long text
@@ -363,9 +395,13 @@ export function makeSideTable(w = 6, d = 8) {
 }
 
 // Open computer case lying on its side: a steel tray with four low walls, six
-// brass standoffs under the motherboard's screw holes and a ledge on the rear
-// wall that the graphics card bracket is screwed to.
-// out: Group "case"; the walls share material "caseShell" (textured in environment.js)
+// brass standoffs under the motherboard's screw holes, a ledge on the rear
+// wall that the graphics card bracket is screwed to and the power button in a
+// console on top of the front wall.
+// out: Group "case"; the walls share material "caseShell" (textured in environment.js);
+//      userData: powerButton (Group at the button's base, pressed by moving it
+//      down 0.02), powerLed (material of the ring around it, dark until the
+//      caller sets its emissive colour)
 export function makeCase() {
   const g = new THREE.Group();
   g.name = 'case';
@@ -382,6 +418,120 @@ export function makeCase() {
 
   const brass = mat(0xc9a94e, { metalness: 0.5, roughness: 0.35 });
   for (const [x, z] of BOARD_HOLES) g.add(cyl(0.05, 0.05, 0.04, brass, x, 0.04, z, 6));
+
+  // power button: a console riding on the front wall at the end near the viewer
+  const BX = 1.5, BY = H + 0.1, BZ = 2.6; // centre of the console top
+  g.add(box(0.35, 0.1, 0.35, shell, BX, H, BZ), box(0.12, 0.16, 0.31, shell, BX, H - 0.16, BZ));
+  const powerLed = mat(0x15171a, { emissive: 0x000000, roughness: 0.3 });
+  powerLed.userData.led = true; // keeps lighting.js from swapping it for a copy
+  g.add(cyl(0.15, 0.15, 0.012, powerLed, BX, BY, BZ, 40));
+  const symbol = surface('case|power', 0.22, 0.22, 'brushed', '#3a3e45', (c, w) => {
+    c.strokeStyle = '#e6e9ed';
+    c.lineWidth = w * 0.09;
+    c.lineCap = 'round';
+    c.beginPath();
+    c.arc(w / 2, w * 0.53, w * 0.24, -Math.PI * 0.28, Math.PI * 1.28); // open at the top
+    c.moveTo(w / 2, w * 0.2);
+    c.lineTo(w / 2, w * 0.5);
+    c.stroke();
+  }, 640);
+  const cap = { metalness: 0.5, roughness: 0.35 };
+  const powerButton = new THREE.Group();
+  powerButton.position.set(BX, BY, BZ);
+  powerButton.rotation.y = Math.PI / 2; // top of the symbol toward the back of the desk
+  powerButton.add(cyl(0.11, 0.11, 0.035, [mat(0x3a3e45, cap), skin(symbol, 0, cap), mat(0x3a3e45, cap)], 0, 0, 0, 32));
+  g.add(powerButton);
+  g.userData = { powerButton, powerLed };
+  return g;
+}
+
+// Tablet lying flat with a shop page on its lit screen, 2.4 × 0.08 × 1.6,
+// origin bottom centre; the top of the page points to -z.
+// out: Group "tablet"; userData.screen = the screen mesh
+export function makeTablet() {
+  const g = new THREE.Group();
+  g.name = 'tablet';
+  const W = 2.4, H = 0.08, D = 1.6, BEZEL = 0.1;
+  const glass = mat(0x0b0c0e, { roughness: 0.15 });
+  const body = plate(roundedRect(W, D, 0.12), H, [glass, mat(0x8d9299, { metalness: 0.6, roughness: 0.35 })]);
+  body.rotation.x = -Math.PI / 2; // the plate's depth becomes the height
+  const lens = cyl(0.02, 0.02, 0.002, mat(0x1c2a44, { roughness: 0.2 }), -W / 2 + BEZEL / 2, H, 0, 16);
+
+  const page = surface('tablet|shop', W - 2 * BEZEL, D - 2 * BEZEL, 'plain', '#e9edf2', (c, w, h, rand) => {
+    const navy = '#1f2a44', orange = '#f08a24';
+    const card = (x, y, cw, ch, r, color) => {
+      c.fillStyle = color;
+      c.beginPath();
+      c.roundRect(x, y, cw, ch, r);
+      c.fill();
+    };
+    // header: title, search field, cart with the number of items
+    c.fillStyle = navy;
+    c.fillRect(0, 0, w, 84);
+    print(c, 'PC SHOP', 30, 44, 40);
+    card(250, 22, 380, 42, 21, '#39466a');
+    print(c, 'Ryzen 7 ...', 274, 44, 20, { color: '#aeb8d0', font: '' });
+    const cx = w - 74, cy = 46;
+    c.strokeStyle = '#fff';
+    c.lineWidth = 5;
+    c.lineJoin = 'round';
+    c.beginPath(); // cart: handle, basket, two wheels
+    c.moveTo(cx - 34, cy - 20);
+    c.lineTo(cx - 22, cy - 20);
+    c.lineTo(cx - 12, cy + 10);
+    c.lineTo(cx + 18, cy + 10);
+    c.lineTo(cx + 24, cy - 10);
+    c.lineTo(cx - 18, cy - 10);
+    c.stroke();
+    disc(c, cx - 8, cy + 22, 5, '#fff');
+    disc(c, cx + 14, cy + 22, 5, '#fff');
+    disc(c, cx + 26, cy - 22, 15, orange);
+    print(c, '3', cx + 26, cy - 21, 20, { align: 'center' });
+
+    // category chips, the first one selected
+    [86, 70, 96, 64, 78, 70, 64].reduce((x, cw, i) => {
+      card(x, 102, cw, 30, 15, i ? '#cfd6e0' : navy);
+      return x + cw + 12;
+    }, 30);
+
+    // product tiles: picture, two lines of text, price, add button
+    const pictures = [
+      (x, y) => { // processor
+        card(x - 34, y - 34, 68, 68, 4, '#2c7a4b');
+        card(x - 25, y - 25, 50, 50, 3, '#c2c6cb');
+      },
+      (x, y) => { // graphics card
+        card(x - 60, y - 26, 120, 52, 6, '#22252b');
+        for (const s of [-1, 1]) disc(c, x + s * 28, y, 19, '#5b6470');
+      },
+      (x, y) => { // memory
+        card(x - 60, y - 16, 120, 32, 3, '#30343a');
+        c.fillStyle = '#c9a94e';
+        c.fillRect(x - 56, y + 10, 112, 6);
+      },
+      (x, y) => { // power supply
+        card(x - 42, y - 34, 84, 68, 5, '#22252b');
+        disc(c, x, y, 25, '#5b6470');
+      },
+    ];
+    const cols = 4, gap = 20, tw = (w - 60 - (cols - 1) * gap) / cols, th = 184;
+    for (let i = 0; i < 2 * cols; i++) {
+      const x = 30 + (i % cols) * (tw + gap), y = 150 + Math.floor(i / cols) * (th + gap);
+      card(x + 2, y + 3, tw, th, 12, '#cdd3db'); // shadow
+      card(x, y, tw, th, 12, '#fff');
+      pictures[(i + Math.floor(i / cols)) % pictures.length](x + tw / 2, y + 54);
+      card(x + 14, y + 106, tw * (0.5 + rand() * 0.3), 9, 4, '#8a93a3');
+      card(x + 14, y + 123, tw * (0.3 + rand() * 0.3), 7, 3, '#c3c9d3');
+      print(c, `${Math.round(60 + rand() * 500)} €`, x + 14, y + 156, 24, { color: navy });
+      disc(c, x + tw - 28, y + 154, 16, orange);
+      print(c, '+', x + tw - 28, y + 154, 26, { align: 'center' });
+    }
+  });
+  const screen = new THREE.Mesh(new THREE.PlaneGeometry(W - 2 * BEZEL, D - 2 * BEZEL), new THREE.MeshBasicMaterial({ map: page, toneMapped: false }));
+  screen.rotation.x = -Math.PI / 2;
+  screen.position.y = H + 0.001;
+  g.add(body, lens, screen);
+  g.userData.screen = screen;
   return g;
 }
 
@@ -682,9 +832,49 @@ function makeCooler(part) {
   return g;
 }
 
-// Memory stick: PCB with gold contacts, printed heat spreader, LED strip on top
-// (userData.led, dark until the caller lights it)
+// Laptop memory (SO-DIMM), 0.7 long: a bare green PCB with gold contacts, memory
+// chips and a sticker on both sides; no heat spreader and no LED strip
+function makeSoDimm(part) {
+  const g = new THREE.Group();
+  const L = 0.7, H = 0.3, green = '#1f7a3d';
+  const chips = [0.66, 0.86]; // chip centres along the texture, 0..1
+  const pcb = surface(`${part.id}|sodimm`, L, H, 'pcb', green, (c, w, h, rand) => {
+    c.fillStyle = '#c9a94e';
+    for (let x = 6; x < w - 6; x += 5) if (Math.abs(x - w * 0.42) > 5) c.fillRect(x, h - 20, 3, 20); // contacts with the key notch
+    for (const x of [0, w]) disc(c, x, h * 0.55, 9, '#060607');                                     // notches for the slot clips
+    c.fillStyle = '#b9bdc2';
+    for (const u of chips) for (let y = h * 0.14; y < h * 0.72; y += 6) c.fillRect((u - 0.085) * w, y, 0.17 * w, 3); // chip pins
+    c.fillStyle = '#f4f4f1';
+    c.fillRect(w * 0.04, h * 0.1, w * 0.5, h * 0.66); // sticker
+    const ink = '#15161a';
+    print(c, part.brand, w * 0.06, h * 0.21, h * 0.15, { color: ink, maxWidth: w * 0.26 });
+    print(c, `${part.gb} GB`, w * 0.52, h * 0.21, h * 0.15, { color: ink, align: 'right' });
+    print(c, `${part.ram}-${part.mhz} SO-DIMM`, w * 0.06, h * 0.37, h * 0.085, { color: ink, font: '', maxWidth: w * 0.46 });
+    barcode(c, w * 0.07, h * 0.48, w * 0.28, h * 0.14, rand);
+    print(c, code(rand, 'AA00A0000'), w * 0.06, h * 0.7, h * 0.06, { color: ink, font: '' });
+    print(c, 'CE', w * 0.52, h * 0.58, h * 0.13, { color: ink, align: 'right', font: 'italic bold' });
+  });
+  const chip = surface('ram|chip', 0.14, 0.18, 'plain', '#141517', (c, w, h, rand) => {
+    disc(c, w * 0.16, h * 0.86, 3, '#5b5f64');
+    for (const [y, pattern] of [[0.3, 'AA0A'], [0.5, '0AA00A'], [0.7, '000A']]) {
+      print(c, code(rand, pattern), w / 2, h * y, h * 0.13, { color: '#8d9299', align: 'center', font: '' });
+    }
+  });
+  const board = skin(pcb, 0.2);
+  g.add(box(0.012, H, L, faceMats(mat(green), { 0: board, 1: board })));
+  const black = mat(0x141517, { roughness: 0.4 });
+  // the +x face shows the texture running toward -z, the -x face toward +z
+  for (const s of [-1, 1]) {
+    for (const u of chips) g.add(box(0.008, 0.18, 0.14, faceMats(black, { [s > 0 ? 0 : 1]: skin(chip, 0, { roughness: 0.4 }) }), s * 0.01, 0.08, s * (0.5 - u) * L));
+  }
+  return g;
+}
+
+// Memory stick. Desktop DIMM (1.33 long): PCB with gold contacts, printed heat
+// spreader, LED strip on top (userData.led, dark until the caller lights it);
+// part.form 'SO-DIMM' gives the short laptop module instead.
 function makeRAM(part) {
+  if (part.form === 'SO-DIMM') return makeSoDimm(part);
   const g = new THREE.Group();
   const light = part.ram === 'DDR5';
   const base = light ? '#d3d6da' : '#1e1f22', ink = light ? '#1d1f23' : '#e6e9ed';
@@ -718,11 +908,47 @@ function makeRAM(part) {
   return g;
 }
 
-// M.2 SSD: PCB with contacts on the -x end and a screw notch on the +x end, label on top
-// out: Group; userData.screws [1]
-function makeSSD(part) {
+// Capacity of a drive as printed on its label; in: gigabytes
+function capacityText(gb) {
+  return gb >= 1000 ? `${+(gb / 1000).toFixed(1)} TB` : `${gb} GB`;
+}
+
+// 2.5-inch SATA SSD, 1.0 × 0.07 × 0.7: a flat metal case with a label sticker on
+// top and the SATA connector on the -x end. It has no place on the board.
+// out: Group; userData.screws [] (nothing to screw)
+function makeSataSSD(part) {
   const g = new THREE.Group();
-  const capacity = part.gb >= 1000 ? `${+(part.gb / 1000).toFixed(1)} TB` : `${part.gb} GB`;
+  const W = 1.0, H = 0.07, D = 0.7;
+  const metal = { metalness: 0.6, roughness: 0.4 };
+  const top = surface(`${part.id}|label`, W, D, 'brushed', '#3a3e45', (c, w, h, rand) => {
+    for (const x of [0.05, 0.95]) for (const y of [0.07, 0.93]) disc(c, w * x, h * y, 7, '#15161a'); // case screws
+    c.fillStyle = '#e8e9eb';
+    c.fillRect(w * 0.1, h * 0.12, w * 0.8, h * 0.76); // sticker
+    c.fillStyle = '#d63a2f';
+    c.fillRect(w * 0.1, h * 0.12, w * 0.8, h * 0.07);
+    const ink = '#15161a';
+    print(c, part.brand, w * 0.14, h * 0.32, h * 0.15, { color: ink, maxWidth: w * 0.42 });
+    print(c, capacityText(part.gb), w * 0.86, h * 0.32, h * 0.15, { color: ink, align: 'right', maxWidth: w * 0.28 });
+    print(c, part.short, w * 0.14, h * 0.46, h * 0.075, { color: ink, font: '', maxWidth: w * 0.7 });
+    print(c, 'SATA III  6 Gb/s  2.5" SSD', w * 0.14, h * 0.56, h * 0.055, { color: '#5b5f66', font: '' });
+    barcode(c, w * 0.15, h * 0.67, w * 0.34, h * 0.1, rand);
+    print(c, code(rand, 'S0AA0000000'), w * 0.14, h * 0.83, h * 0.04, { color: ink, font: '' });
+    print(c, 'CE', w * 0.86, h * 0.72, h * 0.11, { color: ink, align: 'right', font: 'italic bold' });
+    print(c, '5V  1.5A', w * 0.86, h * 0.83, h * 0.04, { color: ink, align: 'right', font: '' });
+  });
+  g.add(box(W, H, D, faceMats(mat(0x3a3e45, metal), { 2: skin(top, 0.3, metal) })));
+  g.add(box(0.02, 0.03, 0.42, faceMats(mat(0x0c0d0f), { 1: skin(slotTexture('#0c0d0f', false)) }), -W / 2 - 0.01, 0.015, -0.08)); // SATA data + power
+  g.userData.screws = [];
+  return g;
+}
+
+// SSD. M.2 stick: PCB with contacts on the -x end and a screw notch on the +x
+// end, label on top; part.form '2.5"' gives the SATA drive instead.
+// out: Group; userData.screws [1] (M.2), [] (2.5")
+function makeSSD(part) {
+  if (part.form === '2.5"') return makeSataSSD(part);
+  const g = new THREE.Group();
+  const capacity = capacityText(part.gb);
   const accent = { 3: '#8a9099', 4: '#2f6fd6', 5: '#d63a2f' }[part.gen];
   const pcb = surface('ssd|pcb', 0.8, 0.22, 'pcb', '#16241c', (c, w, h) => {
     c.fillStyle = '#c9a94e';
@@ -751,6 +977,7 @@ function makeSSD(part) {
 // Graphics card standing on the board; origin = centre of the PCIe connector.
 // Shroud accent colour from part.color, model name on the top edge and backplate.
 // out: Group; userData.screws [2] on the bracket tab, userData.ports.power
+//      (the place on the top edge, also on a card without a socket)
 function makeGPU(part) {
   const g = new THREE.Group();
   const { len, thick, fans } = part;
@@ -808,12 +1035,15 @@ function makeGPU(part) {
     g.add(holder);
   }
 
-  // bracket with the tab that is screwed to the case, 8-pin power socket on the top edge
+  // bracket with the tab that is screwed to the case
   const steel = mat(0xb4b9bf, { metalness: 0.75, roughness: 0.35 });
   g.add(box(0.04, 1.1, 0.36, faceMats(steel, { 1: skin(bracket, 0, { metalness: 0.75, roughness: 0.35 }) }), start - 0.05, 0, 0.12));
   g.add(box(0.2, 0.02, 0.36, steel, start - 0.13, 1.08, 0.12));
   const powerX = start + len - 0.45, powerZ = back + thick / 2;
-  g.add(box(0.3, 0.02, 0.12, faceMats(mat(0x141517), { 2: skin(pinTexture(4, 2)) }), powerX, 1.07, powerZ));
+  // power socket on the top edge: 8-pin, 16-pin, or none on a card fed by the slot alone
+  if (part.conn !== 'none') {
+    g.add(box(0.3, 0.02, 0.12, faceMats(mat(0x141517), { 2: skin(pinTexture(part.conn === '16pin' ? 6 : 4, 2)) }), powerX, 1.07, powerZ));
+  }
   g.userData.screws = [new THREE.Vector3(start - 0.17, 1.1, 0.03), new THREE.Vector3(start - 0.17, 1.1, 0.21)];
   g.userData.ports = { power: new THREE.Vector3(powerX, 1.09, powerZ) };
   return g;
@@ -822,11 +1052,13 @@ function makeGPU(part) {
 // ATX power supply, 150 × 86 × 140 mm. Fan on top, cable sockets on the front
 // (-z, toward the board), mains inlet and rocker switch at the top of the rear
 // face (+z), spec label with the wattage on the +x side.
+// part.form 'SFX' gives the same unit at 4/5 of the size (small form factor).
 // out: Group; userData: screws [4], ports { main, cpu, gpu, wall },
 //      switch + switchOn / switchOff
 function makePSU(part) {
-  const g = new THREE.Group();
+  const g = new THREE.Group(), unit = new THREE.Group();
   const W = 1.5, H = 0.86, D = 1.4;
+  const k = part.form === 'SFX' ? 0.8 : 1; // size of the unit
   const paint = '#1c1d20';
   const badge = { Bronze: '#b0703c', Silver: '#c2c6cb', Gold: '#d4af37', Platinum: '#dfe6ea', Titanium: '#8b9aa3' }[part.rating] ?? '#c2c6cb';
   const corners = [-1, 1].flatMap(sx => [-1, 1].map(sz => [sx * 0.66, sz * 0.61]));
@@ -888,7 +1120,7 @@ function makePSU(part) {
     c.strokeRect(0.05 * PX, 0.05 * PX, w - 0.1 * PX, h - 0.1 * PX);
   });
   const body = { metalness: 0.4, roughness: 0.55 };
-  g.add(box(W, H, D, faceMats(mat(paint, body), { 0: skin(label), 1: skin(logo, 0, body), 2: skin(top, 0, body), 4: skin(rear, 0.6, body), 5: skin(front, 0, body) })));
+  unit.add(box(W, H, D, faceMats(mat(paint, body), { 0: skin(label), 1: skin(logo, 0, body), 2: skin(top, 0, body), 4: skin(rear, 0.6, body), 5: skin(front, 0, body) })));
 
   // fan under a wire guard
   const fan = makeFan(0.48, 0x2b2d31, part.brand);
@@ -896,12 +1128,12 @@ function makePSU(part) {
   const guard = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 1.1), skin(grillTexture(), 0, { transparent: true, alphaTest: 0.4, metalness: 0.7, roughness: 0.35 }));
   guard.rotation.x = -Math.PI / 2;
   guard.position.y = H + 0.045;
-  g.add(fan, guard);
+  unit.add(fan, guard);
 
   // cable sockets on the front face
   const black = mat(0x0c0d0f, { roughness: 0.5 });
   const socket = (w, h, x, y, cols, rows) => box(w, h, 0.01, faceMats(black, { 5: skin(pinTexture(cols, rows)) }), x, y - h / 2, -D / 2 - 0.005);
-  g.add(socket(0.12, 0.5, 0.4, 0.55, 2, 12), socket(0.3, 0.12, -0.4, 0.55, 4, 2), socket(0.3, 0.12, 0, 0.3, 4, 2));
+  unit.add(socket(0.12, 0.5, 0.4, 0.55, 2, 12), socket(0.3, 0.12, -0.4, 0.55, 4, 2), socket(0.3, 0.12, 0, 0.3, 4, 2));
 
   // mains inlet (C14) and rocker switch on the strip of the rear face that
   // stays above the 0.7 high case wall
@@ -927,22 +1159,27 @@ function makePSU(part) {
     c.arc(w / 2, h * 0.74, h * 0.11, 0, Math.PI * 2); // O
     c.stroke();
   });
-  g.add(box(0.34, 0.21, 0.02, faceMats(black, { 4: skin(inlet) }), IX, RY - 0.105, D / 2 + 0.01));
-  g.add(box(0.2, 0.21, 0.02, black, SX, RY - 0.105, D / 2 + 0.01));
+  unit.add(box(0.34, 0.21, 0.02, faceMats(black, { 4: skin(inlet) }), IX, RY - 0.105, D / 2 + 0.01));
+  unit.add(box(0.2, 0.21, 0.02, black, SX, RY - 0.105, D / 2 + 0.01));
   // rocker: pivot Group on the switch axis, the red paddle is its child (parent-child)
   const rocker = new THREE.Group();
   rocker.position.set(SX, RY, D / 2 + 0.02);
   const red = mat(0xc1201c, { roughness: 0.35 });
   rocker.add(box(0.13, 0.17, 0.04, faceMats(red, { 4: skin(rockerFace, 0, { roughness: 0.35 }) }), 0, -0.085, 0));
-  g.add(rocker);
+  unit.add(rocker);
 
+  // the scale sits on an inner group, because callers scale the part itself;
+  // the positions handed out shrink with it
+  unit.scale.setScalar(k);
+  g.add(unit);
+  const at = (x, y, z) => new THREE.Vector3(x, y, z).multiplyScalar(k);
   g.userData = {
-    screws: corners.map(([x, z]) => new THREE.Vector3(x, H, z)),
+    screws: corners.map(([x, z]) => at(x, H, z)),
     ports: {
-      main: new THREE.Vector3(0.4, 0.55, -D / 2 - 0.01),
-      cpu: new THREE.Vector3(-0.4, 0.55, -D / 2 - 0.01),
-      gpu: new THREE.Vector3(0, 0.3, -D / 2 - 0.01),
-      wall: new THREE.Vector3(IX, RY, D / 2 + 0.02),
+      main: at(0.4, 0.55, -D / 2 - 0.01),
+      cpu: at(-0.4, 0.55, -D / 2 - 0.01),
+      gpu: at(0, 0.3, -D / 2 - 0.01),
+      wall: at(IX, RY, D / 2 + 0.02),
     },
     switch: rocker,
     switchOn: -0.2,  // "I" (top) pressed in
@@ -998,11 +1235,19 @@ const PLUGS = {
 };
 
 // Cable plug. kind 'main' (24-pin, long along z like the board socket), 'cpu'
-// (8-pin, cream), 'gpu' (8-pin, blue), 'wall' (mains C13).
+// (8-pin, cream), 'gpu' (8-pin, blue), 'wall' (mains C13 for the PSU inlet),
+// 'mains' (round two-pin plug for a wall outlet or the power strip).
 // out: Group, origin at the mating face, plugs downward (-y); the cable
 //      starts at the top of its back
 export function makePlug(kind) {
   const g = new THREE.Group();
+  if (kind === 'mains') {
+    const rubber = mat(0x1d1f23, { roughness: 0.7 });
+    const pin = mat(0xc2c6cb, { metalness: 0.6, roughness: 0.3 });
+    g.add(cyl(0.17, 0.18, 0.16, rubber), cyl(0.05, 0.11, 0.12, rubber, 0, 0.16, 0, 16));
+    for (const x of [-0.095, 0.095]) g.add(cyl(0.024, 0.024, 0.19, pin, x, -0.19, 0, 12));
+    return g;
+  }
   if (kind === 'wall') {
     const rubber = mat(0x1d1f23, { roughness: 0.7 });
     const side = skin(surface('plug|wall', 0.3, 0.26, 'matte', '#1d1f23', (c, w, h) => {
@@ -1026,7 +1271,7 @@ export function makePlug(kind) {
 }
 
 // ============================================================
-// Power strip and delivery box
+// Power strip, wall outlet and delivery box
 // ============================================================
 // White power strip lying on the desk along z: four sockets, a lit rocker at
 // the near end and the PC's mains plug sitting in the second socket.
@@ -1056,11 +1301,46 @@ export function makePowerStrip() {
   g.add(box(0.28, 0.02, 0.2, mat(0x1a1b1e), 0, H, SWITCH));
   const rocker = box(0.22, 0.04, 0.14, mat(0xff5a36, { emissive: 0xff3b1f, emissiveIntensity: 0.7, roughness: 0.3 }), 0, H + 0.005, SWITCH);
   rocker.rotation.x = 0.12;
-  const rubber = mat(0x1d1f23, { roughness: 0.7 });
-  const boot = cyl(0.08, 0.05, 0.16, rubber, 0, H / 2 - 0.08, -L / 2 - 0.08, 16); // strain relief of the strip's own lead
+  const boot = cyl(0.08, 0.05, 0.16, mat(0x1d1f23, { roughness: 0.7 }), 0, H / 2 - 0.08, -L / 2 - 0.08, 16); // strain relief of the strip's own lead
   boot.rotation.x = Math.PI / 2;
-  g.add(rocker, boot, cyl(0.17, 0.18, 0.16, rubber, 0, H, sockets[1]), cyl(0.05, 0.11, 0.12, rubber, 0, H + 0.16, sockets[1], 16));
+  const plug = makePlug('mains');
+  plug.position.set(0, H, sockets[1]);
+  g.add(rocker, boot, plug);
   g.userData.port = new THREE.Vector3(0, H + 0.28, sockets[1]);
+  return g;
+}
+
+// White wall socket of the Slovak / Czech kind (type E): a square plate with a
+// round recess, two holes and the earth pin standing out of it.
+// out: Group "wallOutlet", 0.9 × 0.9 × 0.08, origin at the centre of its back
+//      (the wall face), facing +z; userData.port = centre of the recess floor,
+//      where the mating face of a plug sits (turn the plug so its -y points to -z)
+export function makeWallOutlet() {
+  const g = new THREE.Group();
+  g.name = 'wallOutlet';
+  const S = 0.9, T = 0.08, FLOOR = 0.025, R = 0.22; // plate side, depth, recess floor, recess radius
+  const white = mat(0xf2f2ee, { roughness: 0.4 });
+  const cover = roundedRect(0.66, 0.66, 0.06); // raised middle with the recess cut out
+  cover.holes.push(new THREE.Path().absarc(0, 0, R, 0, Math.PI * 2, true));
+  const raised = plate(cover, T - FLOOR, white);
+  raised.position.z = FLOOR;
+  const floor = surface('outlet|floor', 2 * R, 2 * R, 'plain', '#e4e4df', (c, w) => {
+    const shade = c.createRadialGradient(w / 2, w / 2, w * 0.3, w / 2, w / 2, w / 2);
+    shade.addColorStop(0, 'rgba(0,0,0,0)');
+    shade.addColorStop(1, 'rgba(0,0,0,0.3)');
+    c.fillStyle = shade;
+    c.fillRect(0, 0, w, w);
+    for (const s of [-1, 1]) {
+      disc(c, w / 2 + s * 0.095 * PX, w / 2, 0.034 * PX, '#c9c9c4');
+      disc(c, w / 2 + s * 0.095 * PX, w / 2, 0.026 * PX, '#0a0a0b');
+    }
+  });
+  const bottom = solid(new THREE.CircleGeometry(R, 40), skin(floor, 0, { roughness: 0.4 }), 0, 0, FLOOR + 0.001);
+  const earth = cyl(0.024, 0.024, 0.05, mat(0xc2c6cb, { metalness: 0.6, roughness: 0.3 }), 0, 0, 0, 12);
+  earth.rotation.x = Math.PI / 2;
+  earth.position.set(0, 0.1, FLOOR + 0.025);
+  g.add(plate(roundedRect(S, S, 0.07), FLOOR, white), raised, bottom, earth);
+  g.userData.port = new THREE.Vector3(0, 0, FLOOR);
   return g;
 }
 
