@@ -8,72 +8,9 @@
   <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
-  <header class="topbar">
-    <div class="brand"><span class="logo">PC</span> PC Builder 3D</div>
-    <div class="board-info" id="board-info"></div>
-    <nav>
-      <button id="btn-reset" class="ghost">Reset</button>
-      <button id="btn-about" class="ghost">About</button>
-    </nav>
-  </header>
-
-  <main id="viewport">
-    <div id="tooltip" hidden></div>
-  </main>
-
-  <aside id="sidebar">
-    <div id="parts"></div>
-    <section id="results"></section>
-  </aside>
-
-  <footer class="bottombar">
-    <div class="guide">
-      <div id="step"></div>
-      <div id="status"></div>
-    </div>
-    <div class="actions">
-      <button id="btn-check">Check build</button>
-      <button id="btn-power" class="power">⏻ Power</button>
-    </div>
-  </footer>
-
-  <!-- Splash screen / About -->
-  <div id="splash" class="overlay">
-    <div class="dialog" role="dialog" aria-labelledby="splash-title">
-      <p class="eyebrow">Počítačová grafika · 2026/2027</p>
-      <h1 id="splash-title">PC Builder 3D</h1>
-      <p>Build a working computer from parts. Drag each part from the list onto a green slot in the case, run the check, and press Power.</p>
-      <dl>
-        <dt>Author</dt><dd>Andrii Kolomiiets</dd>
-        <dt>Department</dt><dd>Katedra počítačov a informatiky, FEI, Technická univerzita v Košiciach</dd>
-        <dt>Course</dt><dd>Počítačová grafika, school year 2026/2027</dd>
-      </dl>
-      <h2>Controls</h2>
-      <ul class="controls">
-        <li><kbd>Left drag</kbd> rotate the view</li>
-        <li><kbd>Wheel</kbd> zoom, <kbd>Right drag</kbd> move the view</li>
-        <li><kbd>Drag a part</kbd> from the list onto a green slot</li>
-        <li><kbd>Enter</kbd> on a focused part installs it into the first free slot</li>
-        <li><kbd>Click</kbd> an installed part to take it out</li>
-        <li><kbd>Esc</kbd> put back the part you are holding</li>
-        <li><kbd>W A S D</kbd> / arrows move the view, <kbd>O</kbd> open or close the case panel</li>
-        <li><kbd>Scene settings</kbd> panel: lights, materials, shadows, cameras, fog</li>
-      </ul>
-      <div class="row"><button id="btn-start" class="power">Start building</button></div>
-    </div>
-  </div>
-
-  <!-- Confirmation before removing everything -->
-  <div id="confirm" class="overlay" hidden>
-    <div class="dialog small" role="alertdialog" aria-labelledby="confirm-title">
-      <h2 id="confirm-title">Take out all parts?</h2>
-      <p>The case will be empty and you start again from step 1.</p>
-      <div class="row">
-        <button id="confirm-no" class="ghost">Cancel</button>
-        <button id="confirm-yes" class="danger">Take out all</button>
-      </div>
-    </div>
-  </div>
+  <!-- The 3D view fills the window. Every other element (dock, windows,
+       toasts, splash) is created by js/ui.js and floats over it. -->
+  <main id="viewport"></main>
 
   <script type="module" src="js/main.js"></script>
 </body>
