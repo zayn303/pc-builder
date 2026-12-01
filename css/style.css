@@ -1,0 +1,211 @@
+/*
+ * PC Builder 3D – style.css
+ * Layout: top bar, 3D view with a parts sidebar on the right, bottom bar
+ * with the build guide and the Check / Power buttons.
+ */
+:root {
+  --bg: #111418;
+  --panel: #191d23;
+  --panel-2: #20252d;
+  --line: #2c333d;
+  --fg: #e6e9ee;
+  --muted: #8b95a3;
+  --accent: #4ade80;
+  --on-accent: #0b1a10;
+  --warn: #f5b642;
+  --error: #ff5d5d;
+  --font: system-ui, "Segoe UI", Roboto, sans-serif;
+  --mono: Consolas, "Courier New", monospace;
+}
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { height: 100%; margin: 0; }
+
+body {
+  display: grid;
+  grid-template-columns: 1fr 340px;
+  grid-template-rows: auto 1fr auto;
+  grid-template-areas: "top top" "view side" "bottom side";
+  background: var(--bg);
+  color: var(--fg);
+  font: 14px/1.45 var(--font);
+  overflow: hidden;
+}
+body.dragging, body.dragging * { cursor: grabbing !important; }
+
+/* ---------- bars ---------- */
+.topbar {
+  grid-area: top;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 10px 16px;
+  background: var(--panel);
+  border-bottom: 1px solid var(--line);
+}
+.brand { display: flex; align-items: center; gap: 8px; font-weight: 700; }
+.logo { font: 700 11px var(--mono); background: var(--accent); color: var(--on-accent); padding: 3px 5px; border-radius: 4px; }
+.board-info { flex: 1; color: var(--muted); font-size: 13px; }
+nav { display: flex; gap: 8px; }
+
+.bottombar {
+  grid-area: bottom;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 10px 16px;
+  background: var(--panel);
+  border-top: 1px solid var(--line);
+}
+.guide { min-width: 0; }
+#step b { color: var(--accent); margin-right: 4px; }
+#status { min-height: 1.4em; font-size: 13px; color: var(--muted); }
+#status.ok { color: var(--accent); }
+#status.warn { color: var(--warn); }
+#status.error { color: var(--error); }
+.actions { display: flex; gap: 8px; flex-shrink: 0; }
+
+/* ---------- 3D view ---------- */
+#viewport { grid-area: view; position: relative; min-width: 0; min-height: 0; }
+#viewport canvas { display: block; width: 100%; height: 100%; }
+#tooltip {
+  position: absolute;
+  pointer-events: none;
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+/* ---------- sidebar ---------- */
+#sidebar {
+  grid-area: side;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 4px 14px 20px;
+  overflow-y: auto;
+  background: var(--panel);
+  border-left: 1px solid var(--line);
+}
+#sidebar h3 {
+  margin: 14px 0 2px;
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+#parts { display: flex; flex-direction: column; gap: 6px; }
+
+.part {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 2px 8px;
+  padding: 9px 11px;
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  cursor: grab;
+  user-select: none;
+  touch-action: none;
+}
+.part:hover { border-color: var(--accent); }
+.part:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.part-name { font-weight: 600; }
+.part-spec { grid-column: 1; font-size: 12px; color: var(--muted); }
+.part-badge {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  align-self: center;
+  padding: 1px 8px;
+  font-size: 11px;
+  color: var(--accent);
+  border: 1px solid currentColor;
+  border-radius: 999px;
+}
+
+#results { margin-top: 8px; }
+#results ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+#results li {
+  position: relative;
+  padding: 7px 10px 7px 28px;
+  font-size: 13px;
+  background: var(--panel-2);
+  border-radius: 6px;
+}
+#results li::before { position: absolute; left: 10px; top: 7px; font-weight: 700; }
+#results li.ok::before { content: "✓"; color: var(--accent); }
+#results li.warn::before { content: "!"; color: var(--warn); }
+#results li.error::before { content: "✕"; color: var(--error); }
+.summary { margin: 0 0 8px; font-weight: 600; }
+.summary.ok { color: var(--accent); }
+.summary.error { color: var(--error); }
+.muted { margin: 0; color: var(--muted); }
+
+/* ---------- buttons ---------- */
+button {
+  font: inherit;
+  font-weight: 600;
+  padding: 8px 14px;
+  color: var(--fg);
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  cursor: pointer;
+}
+button:hover { border-color: var(--muted); }
+button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+button.ghost { background: transparent; }
+button.power { background: var(--accent); color: var(--on-accent); border-color: transparent; }
+button.power.on, button.danger { background: var(--error); color: #fff; border-color: transparent; }
+
+/* ---------- dialogs ---------- */
+.overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: rgb(5 7 10 / 0.72);
+}
+.dialog {
+  width: 100%;
+  max-width: 540px;
+  padding: 24px 28px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.dialog.small { max-width: 400px; }
+.dialog h1 { margin: 4px 0 8px; font-size: 28px; }
+.dialog h2 { margin: 18px 0 8px; font-size: 15px; }
+.eyebrow { margin: 0; font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--accent); }
+.dialog dl { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; font-size: 13px; }
+.dialog dt { color: var(--muted); }
+.dialog dd { margin: 0; }
+.controls { margin: 0; padding-left: 18px; font-size: 13px; }
+kbd {
+  font: 12px var(--mono);
+  padding: 1px 5px;
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+}
+.row { display: flex; justify-content: flex-end; gap: 8px; margin-top: 18px; }
+
+/* ---------- narrow screens ---------- */
+@media (max-width: 800px) {
+  body {
+    grid-template-columns: 1fr;
+    grid-template-rows: auto 55vh auto auto;
+    grid-template-areas: "top" "view" "bottom" "side";
+    overflow: auto;
+  }
+  .board-info { display: none; }
+  #sidebar { border-left: 0; border-top: 1px solid var(--line); overflow: visible; }
+}
