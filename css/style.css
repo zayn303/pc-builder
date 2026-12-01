@@ -6,7 +6,7 @@
  * controls legend and the reopen chips, tooltip, dialogs), plus the
  * inspection inset of js/views.js and the lil-gui panel.
  * Author:  Andrii Kolomiiets
- * Version: 3.3, 2026-12-01
+ * Version: 3.4, 2026-12-01
  */
 :root {
   color-scheme: dark;
@@ -510,6 +510,8 @@ body {
 .shop-tab:hover { color: var(--fg); background: var(--tile); }
 .shop-tab[aria-selected="true"] { color: var(--fg); background: var(--accent-soft); box-shadow: inset 3px 0 0 var(--accent); }
 .shop-tab .ico { width: 16px; height: 16px; margin-right: 2px; color: var(--ok); }
+.shop-tabs hr { flex: none; width: calc(100% - 16px); margin: 6px 8px; border: 0; border-top: 1px solid var(--line); } /* the Returns tab follows */
+.count.own { color: var(--fg); background: rgb(255 255 255 / 0.16); } /* bought pieces, not cart pieces */
 
 .shop-main { display: flex; flex-direction: column; min-height: 0; }
 .price-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 10px 14px; border-bottom: 1px solid var(--line); }
@@ -609,6 +611,16 @@ body {
 .qty button:disabled { opacity: 0.3; background: transparent; cursor: default; }
 .qty .ico { width: 16px; height: 16px; }
 .qty output { min-width: 22px; font-weight: 700; text-align: center; font-variant-numeric: tabular-nums; }
+
+/* returns: a row per bought piece with its Return button; a part that cannot go back right now is greyed and says why */
+.returns-lead { padding: 0 2px 2px; color: var(--muted); font-size: 13px; }
+.card.own { grid-template: "thumb text side" auto / 64px minmax(0, 1fr) auto; align-items: center; }
+.thumb-own { grid-area: thumb; width: 64px; height: 64px; }
+.thumb-own .ico { width: 24px; height: 24px; }
+.own-side { grid-area: side; display: flex; flex-direction: column; align-items: flex-end; gap: 5px; }
+.own .btn { padding: 7px 12px; font-size: 13px; }
+.own.stuck > :is(.thumb, .card-text), .own.stuck .price { opacity: 0.45; }
+.why { max-width: 180px; color: var(--muted); font-size: 12.5px; line-height: 1.3; text-align: right; text-wrap: balance; }
 
 .shop-cart {
   display: flex;

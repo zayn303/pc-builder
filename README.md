@@ -21,7 +21,7 @@ Three.js 0.186.1, Vite 8. Needs WebGL 2. English and Slovak.
    for that budget.
 2. **Shop**: click the tablet on the white table. Filter and sort the parts (by price too), put them into the
    cart and order. Parts that do not fit (laptop memory, wrong socket, wrong plug) can be bought, but will not
-   go in.
+   go in. A part lying on the table can be given back for its full price under **Returns** in the shop.
 3. Click the delivery box to unpack it. Click a part to pick it up, click a green slot to put it in (Esc puts it
    back). A red slot means the part does not fit.
 4. Pick up the **screwdriver** or the **thermal paste** from the desk and click the glowing rings: board screws,
@@ -37,7 +37,6 @@ The gear in the top right corner holds language, sound, scene settings, tasks, A
 the chips in the bottom left corner.
 
 Camera: left drag rotates, right drag pans, wheel zooms, W A S D or a drag with the wheel held moves the view.
-`C` switches to the free camera (hold the right mouse button to look, W A S D fly, Q / E down / up).
 
 ## Files
 
@@ -53,7 +52,7 @@ Camera: left drag rotates, right drag pans, wheel zooms, W A S D or a drag with 
 | `js/interaction.js` | hover glow, curved flight of parts | L07 raycasting, L09 curves |
 | `js/lighting.js` | ceiling spotlight, pendant bulb, material model and shadow map switch | L08 lights and materials, L10 shadows |
 | `js/environment.js` | room, furniture, textures, fog, sky | L05 textures and sky, L09/L10 fog |
-| `js/camera.js` | orbit and free-fly camera, keyboard and wheel-drag movement | L06 keyboard and delta time |
+| `js/camera.js` | orbit camera, keyboard and wheel-drag movement | L06 keyboard and delta time |
 | `js/views.js` | inspection camera inset | L11 multiple cameras, scissor, lil-gui |
 | `js/ui.js` | start menu, gear menu, shop, tasks, check and grade windows, controls legend | |
 | `js/audio.js` | synthesized sounds (Web Audio) | |

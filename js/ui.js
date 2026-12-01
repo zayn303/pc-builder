@@ -2,11 +2,11 @@
  * PC Builder 3D – ui.js
  * The whole HTML interface, floating over the full-window 3D view:
  * start menu with the levels, gear menu (top right), budget line, draggable
- * windows (shop, check, grade), toasts, objective hint, the left column of
+ * windows (shop with the returns list, check, grade), toasts, objective hint, the left column of
  * docked panels (tasks, controls legend, place of the inspection inset, chips
  * that reopen hidden panels), tooltip, the About and the confirm dialog.
  * Author:  Andrii Kolomiiets
- * Version: 3.3, 2026-12-01
+ * Version: 3.4, 2026-12-01
  */
 import { addMessages, t, getLang, setLang, onLangChange } from './i18n.js';
 import { CATEGORIES, CATALOG, FILTERS, matchesFilter, partSpec, checkBuild } from './parts.js';
@@ -62,6 +62,14 @@ addMessages({
     'ui.shop.over': '{sum} over the budget',
     'ui.shop.order': 'Order',
     'ui.shop.ordered': 'Order for {sum} placed. The delivery box arrives on the side table.',
+    'ui.returns.tab': 'Returns',
+    'ui.returns.lead': 'Everything you bought on this level. A returned part gives its full price back to the budget.',
+    'ui.returns.none': 'You own no parts yet. Whatever you buy can be returned here for its full price.',
+    'ui.returns.btn': 'Return · {sum}',
+    'ui.returns.do': 'Return {name} for {sum}',
+    'ui.returns.why.installed': 'installed: take it out of the case first',
+    'ui.returns.why.hand': 'in your hand: put it down first',
+    'ui.returns.why.box': 'in the delivery box: unpack it first',
     'ui.tasks.title': 'Tasks',
     'ui.tasks.hide': 'Hide the tasks',
     'ui.tasks.progress': '{done} of {all} done',
@@ -85,7 +93,7 @@ addMessages({
     'ui.confirm.giveup.yes': 'Give up',
     'ui.confirm.no': 'Cancel',
     'ui.about.eyebrow': 'Semester project · Počítačová grafika',
-    'ui.about.intro': 'Every level is a budget, and the budget limits how good the grade can get. Order parts on the tablet, unpack the delivery, put the parts into the case, screw them down, plug in the cables and press the power button on the case. Careful: the shop also sells parts that do not fit together. The running PC gets a grade: aim for the best one the budget allows.',
+    'ui.about.intro': 'Every level is a budget, and the budget limits how good the grade can get. Order parts on the tablet, unpack the delivery, put the parts into the case, screw them down, plug in the cables and press the power button on the case. Careful: the shop also sells parts that do not fit together; a wrong one can be returned there for its full price. The running PC gets a grade: aim for the best one the budget allows.',
     'ui.about.author': 'Author',
     'ui.about.author.v': 'Andrii Kolomiiets',
     'ui.about.dept': 'Department',
@@ -100,7 +108,6 @@ addMessages({
     'ui.about.c.tools': 'Pick up the screwdriver or the thermal paste first, then [Click] the screws or the processor; the socket lever, the cable plugs and the switch of the power supply are clicked directly',
     'ui.about.c.power': '[Click] the power button on the case to start the PC; if something is wrong, the build check opens',
     'ui.about.c.view': '[Drag] rotates the view, [Right drag] pans, [Wheel] zooms; [W A S D] or holding the [Wheel] moves the view',
-    'ui.about.c.fly': '[C] switches to the free camera: [W A S D] fly, [Q] [E] go down / up, hold the [Right mouse button] to look around',
     'ui.about.c.esc': '[Esc] puts back what you hold or closes the top window; windows move by their title bar',
     'ui.about.c.panels': 'The gear in the top right corner: language, sound, scene settings (lights, materials, shadows, cameras, fog), tasks, restarting the level and giving up. [H] hides the controls; hidden panels come back from the bottom left corner',
     'ui.keys.hide': 'Hide the controls (H)',
@@ -115,10 +122,6 @@ addMessages({
     'ui.keys.cableEsc': '[Esc] Drop the cable',
     'ui.keys.move': '[wasd] or [wheel+drag] Move the view',
     'ui.keys.orbit': '[lmb+drag] Rotate · [rmb+drag] Pan · [wheel+scroll] Zoom',
-    'ui.keys.fly': '[wasd] or [wheel+drag] Fly · [Q] [E] Down / up',
-    'ui.keys.look': '[rmb+drag] Look around',
-    'ui.keys.toFree': '[C] Free camera',
-    'ui.keys.toOrbit': '[C] Back to the orbit camera',
     'ui.pic.lmb': 'Click',
     'ui.pic.lmb+drag': 'Drag',
     'ui.pic.rmb+drag': 'Right drag',
@@ -167,6 +170,14 @@ addMessages({
     'ui.shop.over': '{sum} nad rozpočet',
     'ui.shop.order': 'Objednať',
     'ui.shop.ordered': 'Objednávka za {sum} je odoslaná. Balík príde na bočný stolík.',
+    'ui.returns.tab': 'Vrátenie dielov',
+    'ui.returns.lead': 'Všetko, čo ste v tejto úrovni kúpili. Za vrátený diel sa do rozpočtu vráti jeho plná cena.',
+    'ui.returns.none': 'Zatiaľ nemáte žiadne diely. Všetko, čo kúpite, tu môžete vrátiť za plnú cenu.',
+    'ui.returns.btn': 'Vrátiť · {sum}',
+    'ui.returns.do': 'Vrátiť diel {name} za {sum}',
+    'ui.returns.why.installed': 'vložený v skrinke: najprv ho vyberte',
+    'ui.returns.why.hand': 'v ruke: najprv ho položte',
+    'ui.returns.why.box': 'v balíku: najprv ho rozbaľte',
     'ui.tasks.title': 'Úlohy',
     'ui.tasks.hide': 'Skryť úlohy',
     'ui.tasks.progress': 'Hotovo {done} z {all}',
@@ -191,7 +202,7 @@ addMessages({
     'ui.confirm.giveup.yes': 'Vzdať sa',
     'ui.confirm.no': 'Zrušiť',
     'ui.about.eyebrow': 'Semestrálny projekt · Počítačová grafika',
-    'ui.about.intro': 'Každá úroveň je rozpočet a rozpočet určuje, aká dobrá môže známka byť. Objednajte diely na tablete, rozbaľte zásielku, vložte diely do skrinky, priskrutkujte ich, zapojte káble a stlačte tlačidlo napájania na skrinke. Pozor: v obchode sú aj diely, ktoré k sebe nepasujú. Bežiaci počítač dostane známku: usilujte sa o najlepšiu, akú rozpočet dovolí.',
+    'ui.about.intro': 'Každá úroveň je rozpočet a rozpočet určuje, aká dobrá môže známka byť. Objednajte diely na tablete, rozbaľte zásielku, vložte diely do skrinky, priskrutkujte ich, zapojte káble a stlačte tlačidlo napájania na skrinke. Pozor: v obchode sú aj diely, ktoré k sebe nepasujú; nesprávny diel tam môžete vrátiť za plnú cenu. Bežiaci počítač dostane známku: usilujte sa o najlepšiu, akú rozpočet dovolí.',
     'ui.about.author': 'Autor',
     'ui.about.dept': 'Katedra',
     'ui.about.course': 'Predmet',
@@ -202,7 +213,6 @@ addMessages({
     'ui.about.c.tools': 'Skrutkovač alebo teplovodivú pastu najprv zdvihnite, potom [Kliknutie] na skrutky alebo na procesor; páčka pätice, konektory káblov a vypínač zdroja sa ovládajú priamo kliknutím',
     'ui.about.c.power': '[Kliknutie] na tlačidlo napájania na skrinke spustí počítač; ak niečo nie je v poriadku, otvorí sa kontrola zostavy',
     'ui.about.c.view': '[Ťahanie] otáča pohľad, [Ťahanie pravým tlačidlom] ho posúva, [Koliesko] približuje; [W A S D] alebo držané [Koliesko] pohľad presúva',
-    'ui.about.c.fly': '[C] prepína na voľnú kameru: [W A S D] let, [Q] [E] dole / hore, podržaním [Pravého tlačidla myši] sa rozhliadate',
     'ui.about.c.esc': '[Esc] vráti to, čo držíte, alebo zavrie vrchné okno; okná sa presúvajú za záhlavie',
     'ui.about.c.panels': 'Ozubené koliesko vpravo hore: jazyk, zvuk, nastavenia scény (svetlá, materiály, tiene, kamery, hmla), úlohy, reštart úrovne a vzdanie sa. [H] skryje ovládanie; skryté panely sa vrátia kliknutím vľavo dole',
     'ui.keys.hide': 'Skryť ovládanie (H)',
@@ -217,10 +227,6 @@ addMessages({
     'ui.keys.cableEsc': '[Esc] Pustiť kábel',
     'ui.keys.move': '[wasd] alebo [wheel+drag] Posun pohľadu',
     'ui.keys.orbit': '[lmb+drag] Otáčanie · [rmb+drag] Posun · [wheel+scroll] Priblíženie',
-    'ui.keys.fly': '[wasd] alebo [wheel+drag] Let · [Q] [E] Dole / hore',
-    'ui.keys.look': '[rmb+drag] Rozhliadanie',
-    'ui.keys.toFree': '[C] Voľná kamera',
-    'ui.keys.toOrbit': '[C] Späť na orbitálnu kameru',
     'ui.pic.lmb': 'Kliknutie',
     'ui.pic.lmb+drag': 'Ťahanie',
     'ui.pic.rmb+drag': 'Ťahanie pravým tlačidlom',
@@ -282,15 +288,16 @@ const LEGEND_ACTION = {
   screwdriver: ['screwdriver', 'toolEsc'],
   paste: ['paste', 'toolEsc'],
 };
-const LEGEND_CAMERA = { orbit: ['move', 'orbit', 'toFree'], free: ['fly', 'look', 'toOrbit'] };
+const LEGEND_CAMERA = ['move', 'orbit'];
 const LEGEND_MS = 250;          // how often the legend looks at the game state
 const LEGEND_KEY = 'pcb-ui-legend'; // localStorage: '0' while the player keeps the legend hidden
 const TASKS_KEY = 'pcb-ui-tasks';   // the same for the tasks panel
+const RETURNS = 'returns';          // shop: the tab after the categories, it lists the bought parts
 const SORTS = ['asc', 'desc'];      // shop: price order of the list, the first is the default
 const RANGE_ENDS = ['min', 'max'];  // shop: the two ends of the price range
 const HOLDING = ['carry', 'cable', 'tool']; // game modes in which Escape belongs to the thing in the hand
 const LANGS = ['en', 'sk'];
-const CONTROLS = ['shop', 'carry', 'tools', 'power', 'view', 'fly', 'esc', 'panels']; // lines of the controls list
+const CONTROLS = ['shop', 'carry', 'tools', 'power', 'view', 'esc', 'panels']; // lines of the controls list
 const CREDITS = ['author', 'dept', 'course', 'year']; // school data (text keys ui.about.<id> + .v) of the About dialog and the start menu
 const TYPE_LIMIT = { ram: 4 };  // pieces of one type per order; other types: 1
 const TOAST_MS = { info: 3500, ok: 3500, warn: 5500, error: 7000 }; // time on screen per level
@@ -515,15 +522,14 @@ export function initUI(ctx) {
   let legendState = '';      // what the legend was last drawn for
   hud.append(corner);
 
-  // Redraws the legend when the game mode, the tool in the hand, the camera,
-  // the power state or the language changed. While the game is busy with an
-  // animation the lines stay as they were.
+  // Redraws the legend when the game mode, the tool in the hand, the power
+  // state or the language changed. While the game is busy with an animation
+  // the lines stay as they were.
   function syncLegend() {
     if (ctx.mode === 'tool') legendAction = ctx.tool in LEGEND_ACTION ? ctx.tool : 'idle';
     else if (ctx.mode === 'idle') legendAction = powered ? 'running' : 'idle';
     else if (ctx.mode in LEGEND_ACTION) legendAction = ctx.mode;
-    const camera = ctx.cameraMode === 'free' ? 'free' : 'orbit';
-    const state = [legendShown, legendAction, camera, getLang()].join();
+    const state = [legendShown, legendAction, getLang()].join();
     if (state === legendState) return;
     legendState = state;
     legend.hidden = !legendShown;
@@ -532,7 +538,7 @@ export function initUI(ctx) {
     legendHide.setAttribute('aria-label', t('ui.keys.hide'));
     legendRows.replaceChildren(
       ...LEGEND_ACTION[legendAction].map(key => legendLine(t(`ui.keys.${key}`), 'now')),
-      ...LEGEND_CAMERA[camera].map(key => legendLine(t(`ui.keys.${key}`), 'cam')));
+      ...LEGEND_CAMERA.map(key => legendLine(t(`ui.keys.${key}`), 'cam')));
   }
 
   // Hide button, chip or H key: shows or hides the legend and remembers the choice. in: on – true = shown
@@ -650,11 +656,13 @@ export function initUI(ctx) {
   window.addEventListener('resize', () => Object.values(wins).forEach(win => win.fit()));
 
   // ============================================================
-  // Shop window: category tabs, price bar (order and range), filters, part
-  // cards with pictures, cart
+  // Shop window: category tabs and the Returns tab, price bar (order and
+  // range), filters, part cards with pictures (under Returns: the bought
+  // parts), cart
   // ============================================================
   const cart = new Map(); // part id -> pieces
-  // picked[type][field] = Set of the chosen filter values, range[type] = { min, max } price limits in EUR (null = open)
+  // tab = part type of the open category or RETURNS; picked[type][field] = Set of the chosen filter values,
+  // range[type] = { min, max } price limits in EUR (null = open)
   const shop = { tab: CATEGORIES[0].type, sort: SORTS[0], picked: {}, range: {} };
   const tabsEl = el('div', { class: 'shop-tabs', role: 'tablist', 'aria-orientation': 'vertical' });
   // The price bar is built once and only rewritten by renderPriceBar(): a redraw must not take the field the player types in
@@ -702,7 +710,7 @@ export function initUI(ctx) {
     });
   }
 
-  // Draws the shop again with the part list back at its top: the category, the order or a filter changed
+  // Draws the shop again with its list back at the top: the tab, the order or a filter changed
   function relist() {
     cardsEl.scrollTop = 0;
     wins.shop.draw();
@@ -735,16 +743,17 @@ export function initUI(ctx) {
   }
 
   // ---------- part pictures ----------
-  const thumbs = new Map(); // 'card:<part id>' | 'cart:<part id>' -> { tile, part, done }
+  const thumbs = new Map(); // '<place>:<part id>:<copy>' -> { tile, part, done }
   const warmUp = [];        // parts whose pictures are made ahead (thumbs.js keeps them), while no tile on screen waits
   let thumbsModule = null;  // promise of thumbs.js
   let thumbFrame = 0;
 
   // out: picture tile of a part with a neutral placeholder; the same element
   // is used again on every redraw, so a drawn picture never flickers.
-  // in:  part, place – 'card' | 'cart'
-  function thumbTile(part, place) {
-    const key = `${place}:${part.id}`;
+  // in:  part, place – 'card' | 'cart' | 'own', copy – which tile of that part in that place
+  //      (the returns list shows one per bought piece)
+  function thumbTile(part, place, copy = 0) {
+    const key = `${place}:${part.id}:${copy}`;
     if (!thumbs.has(key)) thumbs.set(key, { part, done: false, tile: el('span', { class: `thumb thumb-${place}` }, icon('part')) });
     return thumbs.get(key).tile;
   }
@@ -788,6 +797,26 @@ export function initUI(ctx) {
           el('button', { type: 'button', disabled: !qty, 'aria-label': t('ui.shop.less', { name: part.name }), 'data-key': `less:${part.id}`, onclick: () => changeQty(part, -1) }, icon('minus')),
           el('output', { text: qty }),
           el('button', { type: 'button', disabled: full, 'aria-label': t('ui.shop.add', { name: part.name }), 'data-key': `add:${part.id}`, onclick: () => changeQty(part, 1) }, icon('plus')))));
+  }
+
+  // in:  piece – { id, part, where } of ctx.game.inventory(), copy – which bought piece of that part it is (0 = the first)
+  // out: row of the returns list: picture, name, price and the Return button; a part that
+  //      cannot go back from where it is now is greyed and says why instead
+  function ownedRow({ id, part, where }, copy) {
+    const sum = money(part.price);
+    const stuck = where !== 'table';
+    return el('article', { class: `card own${stuck ? ' stuck' : ''}` },
+      thumbTile(part, 'own', copy),
+      el('div', { class: 'card-text' },
+        el('div', { class: 'card-top' }, el('span', { class: 'brand', text: part.brand })),
+        el('h3', { text: part.name }),
+        el('p', { class: 'spec', text: partSpec(part) })),
+      el('div', { class: 'own-side' },
+        el('span', { class: 'price', text: sum }),
+        stuck ? el('span', { class: 'why', text: t(`ui.returns.why.${where}`) }) : el('button', {
+          class: 'btn', type: 'button', text: t('ui.returns.btn', { sum }), 'aria-label': t('ui.returns.do', { name: part.name, sum }), 'data-key': `return:${id}`,
+          onclick: () => ctx.actions.returnPart(id),
+        })));
   }
 
   // Writes the price bar for the open category: its texts, the chosen order and the range;
@@ -847,29 +876,59 @@ export function initUI(ctx) {
     filtersEl.replaceChildren(...groups);
   }
 
-  // Fills the shop window from the catalog, the price bar, the filters, the cart and ctx.game.
-  // A cart that costs more than the budget has left cannot be ordered.
-  function renderShop() {
-    const owned = new Map(); // part id -> pieces bought
-    const ownedTypes = new Set();
-    for (const { part } of ctx.game.inventory()) {
-      owned.set(part.id, (owned.get(part.id) ?? 0) + 1);
-      ownedTypes.add(part.type);
-    }
-
-    tabsEl.replaceChildren(...CATEGORIES.map(({ type }) => el('button', {
-      class: 'shop-tab', type: 'button', role: 'tab', 'aria-selected': String(type === shop.tab), 'data-key': `tab:${type}`,
-      onclick: () => {
-        shop.tab = type;
-        relist();
-      },
-    }, el('span', { text: t(`cat.${type}`) }), cartCount(type) ? el('span', { class: 'count', text: cartCount(type) }) : ownedTypes.has(type) && icon('tick'))));
-
+  // Fills the list with the cards of the open category: its parts that pass the price range and the filters
+  // in:  owned – Map part id -> pieces bought
+  function renderParts(owned) {
     const parts = CATALOG.filter(p => p.type === shop.tab);
     const shown = parts.filter(passesFilters).sort((a, b) => (shop.sort === 'asc' ? a.price - b.price : b.price - a.price));
     renderPriceBar(parts);
     renderFilters(shown.length, parts.length);
     cardsEl.replaceChildren(...(shown.length ? shown.map(p => partCard(p, owned.get(p.id))) : [el('p', { class: 'muted', text: t('ui.shop.noMatch') })]));
+  }
+
+  // Fills the list with the returns view: one row per bought piece, or a note while nothing is owned
+  // in:  mine – ctx.game.inventory()
+  function renderReturns(mine) {
+    const copies = new Map(); // part id -> rows of that part so far
+    const rows = mine.map(piece => {
+      const copy = copies.get(piece.part.id) ?? 0;
+      copies.set(piece.part.id, copy + 1);
+      return ownedRow(piece, copy);
+    });
+    filtersEl.hidden = true;
+    cardsEl.replaceChildren(...(rows.length ? [el('p', { class: 'returns-lead', text: t('ui.returns.lead') }), ...rows] : [el('p', { class: 'muted', text: t('ui.returns.none') })]));
+  }
+
+  // out: button of the tab column. in: key – part type or RETURNS, label – its text, mark – badge behind it or null
+  function shopTab(key, label, mark) {
+    return el('button', {
+      class: 'shop-tab', type: 'button', role: 'tab', 'aria-selected': String(key === shop.tab), 'data-key': `tab:${key}`,
+      onclick: () => {
+        shop.tab = key;
+        relist();
+      },
+    }, el('span', { text: label }), mark);
+  }
+
+  // Fills the shop window from the catalog, the price bar, the filters, the cart and ctx.game.
+  // A cart that costs more than the budget has left cannot be ordered.
+  function renderShop() {
+    const mine = ctx.game.inventory();
+    const owned = new Map(); // part id -> pieces bought
+    const ownedTypes = new Set();
+    for (const { part } of mine) {
+      owned.set(part.id, (owned.get(part.id) ?? 0) + 1);
+      ownedTypes.add(part.type);
+    }
+
+    tabsEl.replaceChildren(
+      ...CATEGORIES.map(({ type }) => shopTab(type, t(`cat.${type}`), cartCount(type) ? el('span', { class: 'count', text: cartCount(type) }) : ownedTypes.has(type) && icon('tick'))),
+      el('hr'),
+      shopTab(RETURNS, t('ui.returns.tab'), mine.length ? el('span', { class: 'count own', text: mine.length }) : null));
+
+    priceBar.hidden = shop.tab === RETURNS;
+    if (shop.tab === RETURNS) renderReturns(mine);
+    else renderParts(owned);
 
     const items = cartItems();
     const pieces = items.reduce((n, item) => n + item.qty, 0);
@@ -1177,9 +1236,10 @@ export function initUI(ctx) {
     drawThumbs();
   });
 
-  // The build was thrown away: what belonged to it goes too
+  // The build was thrown away: what belonged to it goes too, and the shop is back at its catalog
   function clearRound() {
     cart.clear();
+    if (shop.tab === RETURNS) shop.tab = CATEGORIES[0].type;
     lastCheck = lastGrade = null;
     for (const id of ['shop', 'check', 'grade']) wins[id].close();
   }

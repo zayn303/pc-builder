@@ -3,13 +3,13 @@
  * Core of the game: scene, the shared context (ctx) every module gets,
  * levels with a budget, slots, the tablet that opens the shop, order →
  * delivery box → unpacking, carrying parts by pointer, installing (only
- * what physically fits) and removing them, the power button on the case,
- * build check and grade.
+ * what physically fits) and removing them, returning parts to the shop,
+ * the power button on the case, build check and grade.
  * Windows and toasts live in ui.js, the manual steps (tools, screws,
  * lever, paste, cables, PSU switch) in steps.js, the picture on the
  * monitor in screen.js.
  * Author:  Andrii Kolomiiets
- * Version: 3.3, 2026-12-01
+ * Version: 3.4, 2026-12-01
  */
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
@@ -55,6 +55,10 @@ addMessages({
     'core.toast.level': '{name}: you have {budget} for the whole build.',
     'core.toast.restart': '{name} starts again with the full budget of {budget}.',
     'core.toast.overBudget': 'This order costs {total}, but only {left} of your {budget} budget is left.',
+    'core.toast.returned': '{name} returned: {sum} is back in your budget.',
+    'core.toast.returnBoxed': '{name} is still in the delivery box. Unpack the box first.',
+    'core.toast.returnInstalled': '{name} is installed. Take it out of the case first, then return it.',
+    'core.toast.returnBusy': 'Not now: put down what you are holding or wait until the parts have landed.',
     'core.step.order': 'Click the tablet on the side table and order the parts. Budget: {budget}.',
     'core.step.unbox': 'Click the delivery box on the side table to unpack it.',
     'core.step.board': 'Pick up the motherboard and put it into the case.',
@@ -102,6 +106,10 @@ addMessages({
     'core.toast.level': '{name}: na celú zostavu máte {budget}.',
     'core.toast.restart': '{name} sa začína odznova s plným rozpočtom {budget}.',
     'core.toast.overBudget': 'Táto objednávka stojí {total}, ale z rozpočtu {budget} vám zostáva iba {left}.',
+    'core.toast.returned': 'Diel {name} je vrátený: {sum} máte späť v rozpočte.',
+    'core.toast.returnBoxed': 'Diel {name} je ešte v balíku. Najprv balík rozbaľte.',
+    'core.toast.returnInstalled': 'Diel {name} je vložený v skrinke. Najprv ho vyberte, potom ho vráťte.',
+    'core.toast.returnBusy': 'Teraz to nejde: odložte, čo držíte, alebo počkajte, kým diely dopadnú na stôl.',
     'core.step.order': 'Kliknite na tablet na bočnom stolíku a objednajte diely. Rozpočet: {budget}.',
     'core.step.unbox': 'Kliknite na balík na bočnom stolíku a rozbaľte ho.',
     'core.step.board': 'Zdvihnite základnú dosku a vložte ju do skrinky.',
@@ -224,7 +232,8 @@ scene.add(outlines);
 // ============================================================
 // Events between modules: ctx.on(name, fn) / ctx.emit(name, ...args)
 //   update(dt, time) · ordered(items) · installed(slot) · removed(slot)
-//   buildChanged() · power(on) · reset() · hover(object | null)
+//   buildChanged() the build, its flags or what was paid for it changed (a returned part too)
+//   power(on) · reset() · hover(object | null)
 //   graded(report) the running build got its grade, or the best possible result was added to it
 //   level(level | null) a level was entered or restarted / the start menu is back
 // ============================================================
@@ -302,13 +311,14 @@ function showMarkers(part) {
 // ============================================================
 // Game state
 // ============================================================
-const items = [];                           // unpacked parts: { part, mesh, clickable, rest, fp, where, home, slot }
-const delivery = { queue: [], box: null };  // orders on their way; box: { group, setOpen, parts (until unpacked), clickable }
+const items = [];                           // unpacked parts: { id, part, mesh, clickable, rest, fp, where, home, slot }
+const delivery = { queue: [], box: null };  // orders on their way, each a list of pieces { id, part }; box: { group, setOpen, parts (pieces, until unpacked), clickable }
 const clock = { start: null, frozenAt: null }; // build timer (ms): runs from the first order, stands still while powered
 let level = null;     // level being played (entry of LEVELS), null while the start menu is shown
 let ceiling = null;   // best result reachable in that level: { score, grade, parts }, null until levels.js has found it
 let graded = null;    // report of the last grade window of this level
-let spent = 0;        // EUR of everything ordered, parts that turned out not to fit included
+let spent = 0;        // EUR of everything bought and not returned, parts that turned out not to fit included
+let serial = 0;       // number of the last bought piece: every piece gets its own as id
 let powered = false;
 let carry = null;     // { item, target: slot | null, pos: Vector3, dip } while a part is in the hand
 
@@ -327,11 +337,11 @@ function buildSeconds() {
   return clock.start === null ? 0 : Math.round(((clock.frozenAt ?? performance.now()) - clock.start) / 1000);
 }
 
-// out: every bought part and where it is: [{ part, where: 'table' | 'hand' | 'installed' }];
-//      parts still in a box count as on the table
+// out: every bought piece and where it is: [{ id, part, where: 'box' | 'table' | 'hand' | 'installed' }];
+//      id – number of the piece (returnPart takes it), 'box' – ordered and not unpacked yet
 function inventory() {
   const boxed = [...delivery.queue.flat(), ...(delivery.box?.parts ?? [])];
-  return [...items.map(({ part, where }) => ({ part, where })), ...boxed.map(part => ({ part, where: 'table' }))];
+  return [...items.map(({ id, part, where }) => ({ id, part, where })), ...boxed.map(piece => ({ ...piece, where: 'box' }))];
 }
 
 // ============================================================
@@ -570,11 +580,11 @@ function dropMesh(item) {
   disposeObject(item.mesh);
 }
 
-// Makes the item of a bought part, still hidden, lying as it will on the table.
-// in:  part – catalog entry, at – Vector3 where the model starts
-// out: item { part, mesh, clickable, rest, fp, where, home, slot }
-function makeItem(part, at) {
-  const item = { part, rest: REST_POSE[part.type] ?? UPRIGHT, where: 'table', home: null, slot: null };
+// Makes the item of a bought piece, still hidden, lying as it will on the table.
+// in:  piece – { id, part (catalog entry) }, at – Vector3 where the model starts
+// out: item { id, part, mesh, clickable, rest, fp, where, home, slot }
+function makeItem(piece, at) {
+  const item = { ...piece, rest: REST_POSE[piece.part.type] ?? UPRIGHT, where: 'table', home: null, slot: null };
   addMesh(item, at, item.rest);
   item.mesh.visible = false;
   const box = new THREE.Box3().setFromObject(item.mesh); // footprint on the table, relative to the part's origin
@@ -582,7 +592,8 @@ function makeItem(part, at) {
   return item;
 }
 
-// Every frame: the tablet's screen pulses softly from the start of a level until its first order
+// Every frame: the tablet's screen pulses softly while nothing is ordered: from the start
+// of a level until its first order, and again after everything was returned
 // in:  time – game time (seconds)
 function updateTablet(time) {
   const calling = level && clock.start === null;
@@ -604,7 +615,7 @@ function orderParts(order) {
   }
   spent += total;
   clock.start ??= performance.now();
-  delivery.queue.push(parts);
+  delivery.queue.push(parts.map(part => ({ id: ++serial, part })));
   ctx.audio.play('cash');
   emit('ordered', order);
   refreshUI();
@@ -638,7 +649,7 @@ function openBox() {
   ctx.audio.play('click');
   const inside = box.group.position.clone().setY(0.9);
   const area = ({ fp }) => (fp.maxX - fp.minX) * (fp.maxZ - fp.minZ);
-  const fresh = box.parts.map(part => makeItem(part, inside)).sort((a, b) => area(b) - area(a));
+  const fresh = box.parts.map(piece => makeItem(piece, inside)).sort((a, b) => area(b) - area(a));
   box.parts = []; // they are items now
   for (const item of fresh) {
     item.home = findSpot(item);
@@ -842,6 +853,36 @@ function takeOut(slot) {
   item.slot = null;
   pickUp(item);
   emit('buildChanged');
+}
+
+// ============================================================
+// Returns: a bought part goes back to the shop for its full price
+// ============================================================
+// actions.returnPart: takes back a part that lies on the side table. Its
+// price returns to the level's budget, its model leaves the table and the
+// place there is free again. Refused, with the reason in a toast: while the
+// PC runs, for a part still in a delivery box or installed in the case, and
+// while something is in the hand or parts are moving.
+// in:  id – number of the bought piece (see inventory)
+// out: true when the part was returned
+function returnPart(id) {
+  const piece = inventory().find(entry => entry.id === id);
+  if (!piece) return false;
+  const { part, where } = piece;
+  const refusal = powered ? 'powerOffFirst' : where === 'box' ? 'returnBoxed' : where === 'installed' ? 'returnInstalled' : ctx.mode !== 'idle' ? 'returnBusy' : null;
+  if (refusal) {
+    warn(`core.toast.${refusal}`, { name: fullName(part) });
+    return false;
+  }
+  const item = items.find(entry => entry.id === id);
+  dropMesh(item);
+  items.splice(items.indexOf(item), 1); // its place on the table is free with it
+  spent -= part.price;
+  if (!inventory().length) clock.start = null; // nothing is owned any more: the level is where it began, the build timer too
+  ctx.audio.play('cash');
+  ctx.ui.toast(t('core.toast.returned', { name: fullName(part), sum: money(part.price) }), 'ok');
+  emit('buildChanged');
+  return true;
 }
 
 // ============================================================
@@ -1232,7 +1273,7 @@ const ctx = {
   tool: null, // 'screwdriver' | 'paste' while mode is 'tool' (written by steps.js)
   pointerRay, clickables,
   guards: { install: [whilePowered], remove: [whilePowered] },
-  actions: { order: orderParts, check, power: togglePower, reset, startLevel, restartLevel, giveUp },
+  actions: { order: orderParts, returnPart, check, power: togglePower, reset, startLevel, restartLevel, giveUp },
   game: {
     get spent() { return spent; },
     get powered() { return powered; },
