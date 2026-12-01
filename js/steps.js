@@ -1,18 +1,27 @@
 /*
  * PC Builder 3D – steps.js
  * Manual assembly steps, each one a click with an animation and a
- * sound: screws, CPU socket lever, thermal paste, power cables drawn
- * as CatmullRomCurve3 tubes, the mains plug and the PSU rocker switch.
+ * sound: the screwdriver and the thermal paste are picked up from the
+ * desk and used on the marked spots; CPU socket lever, power cables
+ * drawn as CatmullRomCurve3 tubes, the mains plug, the PSU rocker
+ * switch, and the power strip with its lead to the wall outlet.
  * Author:  Andrii Kolomiiets
- * Version: 3.0, 2026-12-01
+ * Version: 3.1, 2026-12-01
  */
 import * as THREE from 'three';
 import { addMessages, t } from './i18n.js';
-import { loadTools, makeCable, makePaste, makePlug, makePowerStrip, makeScrew } from './models.js';
+import { cableProblem } from './parts.js';
+import { OUTLET } from './environment.js';
+import { loadTools, makeCable, makePaste, makePlug, makePowerStrip, makeScrew, makeWallOutlet } from './models.js';
 
 addMessages({
   en: {
     'step.screwIn': 'Screw in',
+    'step.tool.screwdriver': 'Screwdriver',
+    'step.tool.paste': 'Thermal paste',
+    'step.toolPick': '{name} · click to pick up',
+    'step.needScrewdriver': 'Pick up the screwdriver first.',
+    'step.needPaste': 'Pick up the thermal paste first.',
     'step.leverOpen': 'Open the socket lever',
     'step.leverLock': 'Lock the socket lever',
     'step.openLeverFirst': 'Open the CPU socket lever first.',
@@ -38,6 +47,11 @@ addMessages({
   },
   sk: {
     'step.screwIn': 'Zaskrutkovať',
+    'step.tool.screwdriver': 'Skrutkovač',
+    'step.tool.paste': 'Teplovodivá pasta',
+    'step.toolPick': '{name} · kliknutím vezmete do ruky',
+    'step.needScrewdriver': 'Najprv vezmite do ruky skrutkovač.',
+    'step.needPaste': 'Najprv vezmite do ruky teplovodivú pastu.',
     'step.leverOpen': 'Otvoriť páčku pätice',
     'step.leverLock': 'Zaistiť páčku pätice',
     'step.openLeverFirst': 'Najprv otvorte páčku pätice procesora.',
@@ -64,6 +78,7 @@ addMessages({
 });
 
 const UP = new THREE.Vector3(0, 1, 0);
+const FRONT = new THREE.Vector3(0, 0, 1);
 const UPRIGHT = new THREE.Quaternion();
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const smooth = k => k * k * (3 - 2 * k);                            // ease in and out
@@ -71,6 +86,15 @@ const overshoot = k => 1 + 2.7 * (k - 1) ** 3 + 1.7 * (k - 1) ** 2; // ease out,
 const bounce = k => (k < 0.7 ? (k / 0.7) ** 2 : 1 - 0.08 * Math.sin((Math.PI * (k - 0.7)) / 0.3)); // hit the end, spring back once
 
 const MARK_COLOR = 0xffc83d;
+const MARK_R = 0.075;     // radius of a marker ring
+const MARK_LIFT = 0.012;  // a marker floats this far above its surface
+const CLICK_TRAVEL = 5;   // px the pointer may move between press and release and still count as a click
+const TOOL_Y = 1.75;      // height of the plane the tip of a held tool moves in (above the tallest cooler)
+const TOOL_AREA = new THREE.Box3(V(-6, TOOL_Y, -4.5), V(12.6, TOOL_Y, 5.5)); // a held tool stays over desk and side table
+const TOOL_MODES = ['idle', 'tool'];              // modes in which tools and their markers react to clicks
+const NEEDS = { screwdriver: 'step.needScrewdriver', paste: 'step.needPaste' }; // text when the tool is not in the hand
+const TABLE_TOPS = ['deskTop', 'sideTableTop'];   // a click on one of these puts the held tool back
+const DESK_BACK = -4.5;   // z of the desk's back edge (its top is y = 0)
 const FLOOR_Y = 0.09;     // a hanging cable does not sink below this height
 const CARRY_Y = 1.6;      // height of the plane a carried plug moves in
 const REACH = 5.5;        // how far a plug can be pulled from its source
@@ -93,19 +117,18 @@ const TARGETS = {
   wall: ['psu', 'wall', 'step.noPsu'],
 };
 
-// Bounding box of an object in its own coordinates
-// in:  obj – Object3D
+// Bounding box of an object in its own coordinates or in those of a parent
+// in:  obj – Object3D, frame – obj or one of its parents
 // out: Box3
-function localBox(obj) {
-  obj.updateWorldMatrix(true, true);
-  return new THREE.Box3().setFromObject(obj).applyMatrix4(obj.matrixWorld.clone().invert());
+function localBox(obj, frame = obj) {
+  frame.updateWorldMatrix(true, true);
+  return new THREE.Box3().setFromObject(obj).applyMatrix4(frame.matrixWorld.clone().invert());
 }
 
 // Outward direction of the bounding-box face closest to a point of a part
-// in:  mesh – part root, local – Vector3 in the part's coordinates
-// out: unit Vector3 in world coordinates
-function faceNormal(mesh, local) {
-  const box = localBox(mesh);
+// in:  box – Box3 of the part, local – Vector3, both in the part's coordinates
+// out: unit Vector3 in the part's coordinates
+function faceNormal(box, local) {
   const normal = V(0, 1, 0);
   let nearest = Infinity;
   for (const axis of ['x', 'y', 'z']) {
@@ -117,7 +140,39 @@ function faceNormal(mesh, local) {
       normal[axis] = sign;
     }
   }
-  return normal.transformDirection(mesh.matrixWorld);
+  return normal;
+}
+
+// World position of a point of a part standing in its slot
+// in:  mesh – part root (a child of the scene), local – Vector3 in its coordinates,
+//      grown – true: where the point is right now, while the hover effect scales the part
+// out: Vector3
+function pointOn(mesh, local, grown = false) {
+  const point = local.clone();
+  if (grown) point.multiply(mesh.scale);
+  return point.applyQuaternion(mesh.quaternion).add(mesh.position);
+}
+
+// Invisible box around a thin object that makes it easy to click: it is not
+// drawn (material.visible) but the raycaster still hits it; as a child it
+// moves with the object.
+// in:  obj – Object3D, margin – space around its bounding box
+// out: the pad Mesh
+function addPad(obj, margin) {
+  const box = localBox(obj).expandByScalar(margin);
+  const pad = new THREE.Mesh(new THREE.BoxGeometry(...box.getSize(V()).toArray()), new THREE.MeshBasicMaterial({ visible: false }));
+  box.getCenter(pad.position);
+  obj.add(pad);
+  return pad;
+}
+
+// Gives a cable mesh a new tube along a smooth curve; the old geometry is disposed
+// in:  cable – Mesh from makeCable, points – [Vector3] the curve runs through,
+//      segments – pieces along the tube (default: as many as it had)
+function reshape(cable, points, segments = cable.geometry.parameters.tubularSegments) {
+  const { radius, radialSegments } = cable.geometry.parameters;
+  cable.geometry.dispose();
+  cable.geometry = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points), segments, radius, radialSegments);
 }
 
 // Frees an object made here together with its geometries and materials
@@ -137,7 +192,7 @@ function dispose(obj) {
 // in: ctx – shared context from main.js
 export function initSteps(ctx) {
   const { scene, slotById } = ctx;
-  const owned = new Map();  // id of every slot with a part in place -> [{ remove() }] its markers and clickables
+  const owned = new Map();  // id of every slot with a part in place -> { box: Box3 of the bare part, items: [{ remove() }] its markers and clickables }
   const extras = new Set(); // screws and paste blobs added to part meshes
 
   // Slot with a part in place, or null
@@ -161,7 +216,7 @@ export function initSteps(ctx) {
   // Remembers something to remove when the part leaves its slot
   // in:  id – slot id, item – { remove() }
   function own(id, item) {
-    owned.get(id).push(item);
+    owned.get(id).items.push(item);
   }
 
   // ============================================================
@@ -199,82 +254,134 @@ export function initSteps(ctx) {
   }
 
   // ============================================================
-  // Markers: pulsing rings that show where to click next
+  // Markers: pulsing rings that show where to click next. Every
+  // marker is a child of the part it sits on, so it moves and
+  // grows with the part when the hover effect scales it. Ring and
+  // inner disc are drawn by a small shader on one circle; the
+  // hover glow tints material colours and leaves a ShaderMaterial
+  // alone, so a marker keeps its colour on a glowing part.
   // ============================================================
-  const ringGeo = new THREE.RingGeometry(0.055, 0.075, 32);
-  const discGeo = new THREE.CircleGeometry(0.055, 24);
-  const ringMat = new THREE.MeshBasicMaterial({ color: MARK_COLOR, transparent: true, depthWrite: false, side: THREE.DoubleSide, toneMapped: false });
-  const discMat = ringMat.clone();
-  const stepMarks = new THREE.Group();   // screws, lever, paste: shown while idle
-  const targetMarks = new THREE.Group(); // socket for the plug in the hand
-  scene.add(stepMarks, targetMarks);
+  const markGeo = new THREE.CircleGeometry(MARK_R, 32);
+  const markMat = new THREE.ShaderMaterial({
+    uniforms: { uColor: { value: new THREE.Color(MARK_COLOR) }, uPulse: { value: 0 } },
+    vertexShader: /* glsl */ `
+      varying vec2 vUv;
+      void main() {
+        vUv = uv;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }`,
+    fragmentShader: /* glsl */ `
+      uniform vec3 uColor;
+      uniform float uPulse; // 0..1, the same for every marker
+      varying vec2 vUv;
+      void main() {
+        float r = 2.0 * length(vUv - 0.5);    // 0 in the centre, 1 on the rim
+        float rim = smoothstep(0.7, 0.74, r); // the outer quarter is the bright ring
+        gl_FragColor = vec4(uColor, mix(0.1 + 0.2 * uPulse, 0.45 + 0.5 * uPulse, rim));
+        #include <colorspace_fragment>
+      }`,
+    transparent: true,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+  });
+  const marks = new Set(); // { mesh, kind }
 
-  // in:  pos – Vector3 world, normal – unit Vector3 the ring faces,
-  //      opts – clickable options (onClick, tooltip, modes), parent – marker group, size – scale
+  // in:  part – part root the marker belongs to, pos – Vector3, normal – unit Vector3 the ring
+  //      faces (both in the part's coordinates), kind – 'tool' (screws, paste) | 'hand' (lever) |
+  //      'plug' (socket for the carried plug), opts – clickable options (onClick, tooltip, modes), size – scale
   // out: { remove() }
-  function addMark(pos, normal, opts, parent = stepMarks, size = 1) {
-    const mesh = new THREE.Mesh(ringGeo, ringMat);
-    mesh.add(new THREE.Mesh(discGeo, discMat));
-    mesh.position.copy(pos).addScaledVector(normal, 0.012);
-    mesh.quaternion.setFromUnitVectors(V(0, 0, 1), normal);
+  function addMark(part, pos, normal, kind, opts, size = 1) {
+    const mesh = new THREE.Mesh(markGeo, markMat);
+    mesh.position.copy(pos).addScaledVector(normal, MARK_LIFT);
+    mesh.quaternion.setFromUnitVectors(FRONT, normal);
     mesh.scale.setScalar(size);
-    parent.add(mesh);
+    part.add(mesh);
+    const mark = { mesh, kind };
+    marks.add(mark);
     const click = ctx.clickables.add({ object: mesh, enabled: () => !ctx.game.powered, ...opts });
     return {
       remove() {
-        if (!mesh.parent) return;
+        if (!marks.delete(mark)) return;
         mesh.removeFromParent();
         click.remove();
       },
     };
   }
 
+  // Shows the markers that can be used right now: tool markers stay as hints
+  // while the hands are empty, the lever needs a bare hand, the socket marker
+  // belongs to the carried plug
   // in:  time – seconds since start
   function updateMarks(time) {
-    const off = ctx.game.powered || ctx.mode === 'carry';
-    stepMarks.visible = !off && ctx.mode !== 'cable';
-    targetMarks.visible = !off;
-    const pulse = 0.5 + 0.5 * Math.sin(time * 6);
-    ringMat.opacity = 0.45 + 0.5 * pulse;
-    discMat.opacity = 0.1 + 0.2 * pulse;
+    const { mode } = ctx;
+    const steps = !ctx.game.powered && mode !== 'carry' && mode !== 'cable';
+    const shown = { tool: steps, hand: steps && mode !== 'tool', plug: !ctx.game.powered && mode === 'cable' };
+    for (const { mesh, kind } of marks) mesh.visible = shown[kind];
+    markMat.uniforms.uPulse.value = 0.5 + 0.5 * Math.sin(time * 6);
   }
 
-  // ============================================================
-  // Tools: screwdriver and paste syringe lying left of the case.
-  // Each tool has its own queue, so two clicks never fight over it.
-  // ============================================================
-  const tools = {
-    screwdriver: { mesh: null, home: null, queue: Promise.resolve(), waiting: 0 },
-    paste: { mesh: null, home: null, queue: Promise.resolve(), waiting: 0 },
-  };
+  // The hover effect of interaction.js follows the clickable under the pointer
+  // and knows only part roots. Markers, lever and switch are clickables inside a
+  // part: without this the part would shrink back under the pointer and pull
+  // them away with it. So right after such a 'hover' their part is named instead.
+  // in:  object – clickable under the pointer or null
+  ctx.on('hover', object => {
+    if (!object || object.userData.part) return;
+    let part = object.parent;
+    while (part && !part.userData.part) part = part.parent;
+    if (part) queueMicrotask(() => ctx.emit('hover', part));
+  });
 
-  // Lays a loaded tool on its side on the desk and remembers the pose
-  // in:  tool – entry of tools, mesh – Object3D (tip at the origin, pointing −y),
+  // ============================================================
+  // Tools: screwdriver and paste syringe lie right of the case,
+  // where no UI panel covers them in the start view. A click takes
+  // one into the hand (mode 'tool', ctx.tool): its tip follows the
+  // pointer until Esc, a click on a table top or the other tool
+  // puts it back. Each tool has its own queue of jobs, so quick
+  // clicks on several screws are done one after another.
+  // ============================================================
+  const tools = {};      // name -> { name, mesh, home: { pos, quat }, queue: Promise, waiting: jobs not finished }
+  const toolPlane = new THREE.Plane(UP, -TOOL_Y);
+  const toolGoal = V();  // where the tip of the held tool is heading
+  const finder = new THREE.Raycaster();
+  finder.camera = ctx.camera;
+  let inHand = null;     // tool the player holds
+  let lastMove = null;   // latest pointermove event
+
+  // Lays a loaded tool on its side on the desk and makes it clickable
+  // in:  name – 'screwdriver' | 'paste', mesh – Object3D (tip at the origin, pointing −y),
   //      x, z – place of the tip on the desk, yaw – turn around y in radians
-  function layDown(tool, mesh, x, z, yaw) {
+  function addTool(name, mesh, x, z, yaw) {
     mesh.quaternion.setFromAxisAngle(UP, yaw).multiply(new THREE.Quaternion().setFromAxisAngle(V(1, 0, 0), Math.PI / 2));
     mesh.position.set(x, 0, z);
     scene.add(mesh);
     mesh.position.y = -new THREE.Box3().setFromObject(mesh).min.y;
-    tool.mesh = mesh;
-    tool.home = { pos: mesh.position.clone(), quat: mesh.quaternion.clone() };
+    addPad(mesh, 0.05);
+    const tool = { name, mesh, home: { pos: mesh.position.clone(), quat: mesh.quaternion.clone() }, queue: Promise.resolve(), waiting: 0 };
+    tools[name] = tool;
+    ctx.clickables.add({
+      object: mesh,
+      modes: TOOL_MODES,
+      enabled: () => inHand !== tool,
+      tooltip: () => t('step.toolPick', { name: t(`step.tool.${name}`) }),
+      onClick: (hit, event) => pickTool(tool, event),
+    });
   }
 
   loadTools().then(({ screwdriver, pasteTube }) => {
-    layDown(tools.screwdriver, screwdriver, -2.4, 0.9, 0.25);
-    layDown(tools.paste, pasteTube, -3, 1.2, -0.3);
+    addTool('screwdriver', screwdriver, 4, 0.3, -0.2);
+    addTool('paste', pasteTube, 4.8, 0.6, 0.3);
   });
 
-  // Flies a tool along a CatmullRomCurve3: up, across, then down onto the spot
+  // Flies a tool along a CatmullRomCurve3: level or over a hump, then down onto the spot
   // in:  tool – entry of tools, pos – Vector3 world for the tip, quat – final rotation
-  // out: Promise resolved on arrival (at once while the model is not loaded)
+  // out: Promise resolved on arrival
   function flyTool(tool, pos, quat) {
     const { mesh } = tool;
-    if (!mesh) return Promise.resolve();
     const from = mesh.position.clone();
     const turnFrom = mesh.quaternion.clone();
-    const peak = from.clone().lerp(pos, 0.5).setY(Math.max(from.y, pos.y) + 0.7);
-    const curve = new THREE.CatmullRomCurve3([from, peak, pos.clone().setY(pos.y + 0.3), pos.clone()]);
+    const top = Math.max(from.y, pos.y + 0.3, Math.min(from.y, pos.y) + 0.7); // a tool held high just comes down
+    const curve = new THREE.CatmullRomCurve3([from, from.clone().lerp(pos, 0.5).setY(top), pos.clone().setY(pos.y + 0.3), pos.clone()]);
     const duration = THREE.MathUtils.clamp(from.distanceTo(pos) * 0.14, 0.3, 0.65);
     return animate(duration, k => {
       const e = smooth(k);
@@ -283,17 +390,82 @@ export function initSteps(ctx) {
     }, mesh);
   }
 
-  // Queues a job for a tool; the tool flies home when nothing else waits for it
-  // (a job that comes during that flight takes the tool over from where it is)
+  // Queues a job for a tool. After its last job a tool in the hand follows the
+  // pointer again, a tool put down meanwhile flies to its place.
   // in:  tool – entry of tools, job(tool) – async function doing the work
   function useTool(tool, job) {
     tool.waiting++;
     tool.queue = tool.queue
       .then(async () => {
         await job(tool);
-        if (--tool.waiting === 0 && tool.home) flyTool(tool, tool.home.pos, tool.home.quat);
+        if (--tool.waiting === 0 && inHand !== tool) flyTool(tool, tool.home.pos, tool.home.quat);
       })
       .catch(error => console.error(error));
+  }
+
+  // Click on a lying tool: takes it into the hand; the tool held before goes back
+  // in:  tool – entry of tools, event – the click's PointerEvent
+  function pickTool(tool, event) {
+    if (refused()) return;
+    putBack();
+    if (!tool.waiting) stop(tool.mesh); // it may still be on its way home
+    inHand = tool;
+    ctx.tool = tool.name;
+    lastMove = event;
+    toolGoal.copy(tool.mesh.position).setY(TOOL_Y);
+    ctx.setMode('tool');
+    ctx.audio?.play('pickup');
+  }
+
+  // Ends tool mode (Esc, click on a table top, other tool, power on, reset).
+  // The mode is idle again at once; the tool flies to its place, after the
+  // screws it still has to drive.
+  function putBack() {
+    if (!inHand) return;
+    const tool = inHand;
+    inHand = null;
+    ctx.tool = null;
+    if (ctx.mode === 'tool') ctx.setMode('idle');
+    ctx.audio?.play('drop');
+    if (!tool.waiting) flyTool(tool, tool.home.pos, tool.home.quat);
+  }
+
+  // Says whether a step that needs a tool may happen now
+  // in:  name – 'screwdriver' | 'paste'
+  // out: true when the PC is off and that tool is in the hand; otherwise the player is told why not
+  function ready(name) {
+    if (refused()) return false;
+    if (ctx.tool !== name) warn(NEEDS[name]);
+    return ctx.tool === name;
+  }
+
+  // out: true when the first thing a ray meets, apart from the held tool, is a table top
+  // in:  ray – pointer ray
+  function meetsTable(ray) {
+    finder.ray.copy(ray);
+    const hit = finder.intersectObjects(scene.children, true).find(({ object }) => {
+      for (let o = object; o; o = o.parent) if (o === inHand.mesh) return false;
+      return object.isMesh;
+    });
+    return TABLE_TOPS.includes(hit?.object.name);
+  }
+
+  // The held tool glides after the pointer: its tip on the tool plane, the
+  // handle tipped to the right and toward the viewer like in a right hand.
+  // Recomputed from the latest pointer position, so it also follows camera moves.
+  // in:  dt – frame time in seconds
+  function updateTool(dt) {
+    if (inHand && ctx.mode !== 'tool') putBack(); // somebody else changed the mode
+    if (!inHand || inHand.waiting) return;
+    const { mesh } = inHand;
+    const ray = lastMove && ctx.pointerRay(lastMove);
+    if (ray?.intersectPlane(toolPlane, toolGoal)) TOOL_AREA.clampPoint(toolGoal, toolGoal);
+    const right = V().setFromMatrixColumn(ctx.camera.matrixWorld, 0);
+    const toViewer = ctx.camera.position.clone().sub(mesh.position).setY(0).normalize();
+    const handle = UP.clone().addScaledVector(right, 0.5).addScaledVector(toViewer, 0.2).normalize();
+    const k = 1 - Math.exp(-16 * dt);
+    mesh.position.lerp(toolGoal, k);
+    mesh.quaternion.slerp(new THREE.Quaternion().setFromUnitVectors(UP, handle), k);
   }
 
   // ============================================================
@@ -302,15 +474,16 @@ export function initSteps(ctx) {
   // Puts a marker on every screw hole of a part that has just been placed
   // in:  slot
   function addScrews(slot) {
-    const holes = slot.mesh.userData.screws ?? [];
-    if (!holes.length) return;
+    const holes = slot.mesh.userData.screws;
+    if (!holes) return;
     slot.flags.screws = 0;
     slot.flags.screwsNeeded = holes.length;
     for (const hole of holes) {
-      const mark = addMark(slot.mesh.localToWorld(hole.clone()), UP, {
+      const mark = addMark(slot.mesh, hole, UP, 'tool', {
+        modes: TOOL_MODES,
         tooltip: () => t('step.screwIn'),
         onClick: () => {
-          if (refused()) return;
+          if (!ready('screwdriver')) return;
           mark.remove();
           driveScrew(slot, hole);
         },
@@ -319,7 +492,7 @@ export function initSteps(ctx) {
     }
   }
 
-  // The screwdriver comes, a screw appears above the hole and turns down into it
+  // The screwdriver dips to the hole, a screw appears above it and turns down into it
   // in:  slot, hole – Vector3 in the part's coordinates (all holes face up)
   function driveScrew(slot, hole) {
     const visit = owned.get(slot.id);
@@ -334,7 +507,7 @@ export function initSteps(ctx) {
 
       // keeps the screwdriver's tip on the turning screw head
       const hold = () => {
-        if (!tool.mesh || !screw.parent) return;
+        if (!screw.parent) return;
         screw.updateWorldMatrix(true, false);
         tool.mesh.position.copy(head).applyMatrix4(screw.matrixWorld);
         screw.getWorldQuaternion(tool.mesh.quaternion);
@@ -357,7 +530,7 @@ export function initSteps(ctx) {
   // CPU socket lever and thermal paste
   // ============================================================
   const hints = { lever: null, paste: null }; // markers that come and go with the build state
-  let pasting = null;                         // owned list of the CPU the syringe is working on
+  let pasting = null;                         // owned entry of the CPU the syringe is working on
 
   // Shows the lever marker when the lever is the next thing to move and
   // the paste marker once the CPU is locked and still bare
@@ -368,29 +541,29 @@ export function initSteps(ctx) {
     const board = at('board');
     const cpu = at('cpu');
     if (board?.mesh.userData.lever && !at('cooler') && !!cpu === board.flags.leverOpen) {
-      const box = new THREE.Box3().setFromObject(board.mesh.userData.lever);
-      hints.lever = addMark(box.getCenter(V()).setY(box.max.y), UP, { tooltip: leverTip, onClick: toggleLever });
+      const box = localBox(board.mesh.userData.lever, board.mesh);
+      hints.lever = addMark(board.mesh, box.getCenter(V()).setY(box.max.y), UP, 'hand', { tooltip: leverTip, onClick: toggleLever });
     }
     if (cpu?.flags.locked && !cpu.flags.paste && pasting !== owned.get('cpu') && !at('cooler')) {
-      const box = new THREE.Box3().setFromObject(cpu.mesh);
-      hints.paste = addMark(box.getCenter(V()).setY(box.max.y), UP, { tooltip: () => t('step.applyPaste'), onClick: () => applyPaste(cpu) });
+      const { box } = owned.get('cpu');
+      hints.paste = addMark(cpu.mesh, box.getCenter(V()).setY(box.max.y), UP, 'tool', {
+        modes: TOOL_MODES,
+        tooltip: () => t('step.applyPaste'),
+        onClick: () => ready('paste') && applyPaste(cpu),
+      });
     }
   }
 
   const leverTip = () => t(slotById('board').flags.leverOpen ? 'step.leverLock' : 'step.leverOpen');
 
-  // Makes the thin lever of a freshly placed board clickable. A pad around the
-  // arm is not drawn (material.visible) but the raycaster still hits it; as a
-  // child of the lever it swings with it.
+  // Makes the thin lever of a freshly placed board clickable; the pad around
+  // the arm swings with it
   // in:  slot – the board slot
   function addLever(slot) {
     const { lever, leverClosed } = slot.mesh.userData;
     slot.flags.leverOpen = false;
     lever.rotation.x = leverClosed;
-    const box = localBox(lever).expandByScalar(0.04);
-    const pad = new THREE.Mesh(new THREE.BoxGeometry(...box.getSize(V()).toArray()), new THREE.MeshBasicMaterial({ visible: false }));
-    box.getCenter(pad.position);
-    lever.add(pad);
+    const pad = addPad(lever, 0.04);
     own(slot.id, { remove: () => dispose(pad) });
     own(slot.id, ctx.clickables.add({ object: lever, onClick: toggleLever, tooltip: leverTip }));
   }
@@ -420,19 +593,17 @@ export function initSteps(ctx) {
     });
   }
 
-  // The syringe comes and a blob of paste grows on the CPU lid
+  // The syringe dips to the CPU lid and a blob of paste grows on it
   // in:  slot – the CPU slot
   function applyPaste(slot) {
-    if (refused()) return;
     const { mesh } = slot;
     const visit = (pasting = owned.get(slot.id));
     refreshHints();
     useTool(tools.paste, async tool => {
       if (owned.get(slot.id) !== visit) return;
-      const lid = localBox(mesh);
       const blob = makePaste();
       const height = localBox(blob).max.y;
-      blob.position.copy(lid.getCenter(V())).setY(lid.max.y);
+      blob.position.copy(visit.box.getCenter(V())).setY(visit.box.max.y);
       blob.scale.setScalar(0.01);
       mesh.add(blob);
       extras.add(blob);
@@ -442,7 +613,7 @@ export function initSteps(ctx) {
       ctx.audio?.play('paste');
       await animate(0.5, k => {
         blob.scale.setScalar(Math.max(0.01, k));
-        tool.mesh?.position.setY(spot.y + 0.02 + height * k);
+        tool.mesh.position.setY(spot.y + 0.02 + height * k);
       });
       if (owned.get(slot.id) !== visit) return;
       slot.flags.paste = true;
@@ -477,34 +648,62 @@ export function initSteps(ctx) {
   }
 
   // ============================================================
+  // Mains: power strip on the desk right of the case, wall outlet
+  // on the back wall under the desk and the strip's own lead
+  // between them
+  // ============================================================
+  const cableGroup = new THREE.Group();
+  scene.add(cableGroup);
+
+  const strip = makePowerStrip();
+  strip.position.set(2.3, 0, 4.05);
+  const outlet = makeWallOutlet();
+  outlet.position.copy(OUTLET.pos);
+  outlet.quaternion.setFromUnitVectors(FRONT, OUTLET.normal);
+  const wallPlug = makePlug('mains');
+  wallPlug.quaternion.setFromUnitVectors(UP, OUTLET.normal); // its back points out of the wall
+  cableGroup.add(strip, outlet, wallPlug);
+  cableGroup.updateMatrixWorld();
+  wallPlug.position.copy(outlet.localToWorld(outlet.userData.port.clone()));
+  const route = cordRoute();
+  const cord = makeCable(route, CORD_COLOR);
+  reshape(cord, route, 240); // fine enough for the bend round the desk edge
+  cableGroup.add(cord);
+
+  // Way-points of the strip's lead: off its rear end, along the desk, round the
+  // back edge, down behind the desk and in a bend into the back of the wall plug
+  // out: [Vector3]
+  function cordRoute() {
+    const start = V(strip.position.x, 0.2, new THREE.Box3().setFromObject(strip).min.z);
+    const end = wallPlug.position.clone().addScaledVector(OUTLET.normal, localBox(wallPlug).max.y);
+    const x = (start.x + end.x) / 2; // where the lead crosses the desk edge
+    const drop = DESK_BACK - 0.05;   // it hangs this close to the back of the desk top
+    return [
+      start, V(start.x, 0.1, start.z - 0.3), V(start.x + 0.1, 0.04, start.z - 0.8),
+      V(x, 0.04, DESK_BACK + 1.2), V(x, 0.04, DESK_BACK + 0.3), V(x, 0.03, DESK_BACK - 0.03), V(x, -0.25, drop),
+      V((x + end.x) / 2, (end.y - 0.25) / 2, drop), V(end.x, end.y + 0.4, drop - 0.01),
+      end.clone().addScaledVector(OUTLET.normal, LEAD), end,
+    ];
+  }
+
+  // ============================================================
   // Cables: each one is a tube along a CatmullRomCurve3 through
   // [source port, lead, 3 way-points, lead, back of the plug].
   // The way-points sag freely while the plug is carried and move
   // to a tidy route when it is plugged in or put down.
   // ============================================================
-  const cableGroup = new THREE.Group();
-  scene.add(cableGroup);
-
-  // power strip on the desk right of the case, its own lead runs off the back of the desk
-  const strip = makePowerStrip();
-  strip.position.set(2.3, 0, 4.05);
-  cableGroup.add(strip);
-  strip.updateMatrixWorld();
-  const stripBox = new THREE.Box3().setFromObject(strip);
-  cableGroup.add(makeCable([V(2.3, 0.2, stripBox.min.z), V(2.3, 0.12, stripBox.min.z - 0.4), V(2.45, 0.04, 0.5), V(2.9, 0.04, -3), V(3, 0.04, -4.4), V(3, -0.5, -4.62), V(3, -3, -4.6)], CORD_COLOR));
-
-  const plugs = {};      // kind -> { kind, mesh, back, cable, from, rest, mids, state, goal, click }
+  const plugs = {};      // kind -> { kind, mesh, back, cable, from, rest, mids, state, goal, seat, click }
   const carryPlane = new THREE.Plane(UP, -CARRY_Y);
   let held = null;       // plug in the hand
   let targetMark = null; // marker on the socket it goes into
-  let pressed = null;    // { x, y, held } of the last pointer press
+  let pressed = null;    // { x, y, held, tool } of the last pointer press
 
   // Where the cable of a plug leaves the plug: the top of its back
   // in:  plug
   // out: { top: Vector3 world, dir: unit Vector3 pointing out of the plug's back }
   function plugBack({ mesh, back }) {
     const dir = UP.clone().applyQuaternion(mesh.quaternion);
-    return { top: mesh.position.clone().addScaledVector(dir, back), dir };
+    return { top: mesh.position.clone().addScaledVector(dir, back * mesh.scale.y), dir };
   }
 
   // Way-points of a cable hanging freely between its port and its plug
@@ -521,27 +720,25 @@ export function initSteps(ctx) {
     });
   }
 
-  // Rebuilds the tube of a cable from the plug's pose and way-points:
-  // same mesh, new geometry, the old one is disposed
+  // Rebuilds the tube of a cable from the plug's pose and way-points
   // in:  plug
   function drawCable(plug) {
     const { top, dir } = plugBack(plug);
     const { pos, dir: out } = plug.from;
-    const points = [pos, pos.clone().addScaledVector(out, LEAD), ...plug.mids, top.clone().addScaledVector(dir, LEAD), top];
-    const { tubularSegments, radius, radialSegments } = plug.cable.geometry.parameters;
-    plug.cable.geometry.dispose();
-    plug.cable.geometry = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points), tubularSegments, radius, radialSegments);
+    reshape(plug.cable, [pos, pos.clone().addScaledVector(out, LEAD), ...plug.mids, top.clone().addScaledVector(dir, LEAD), top]);
   }
 
   // Socket a plug goes into
   // in:  kind – 'main' | 'cpu' | 'gpu' | 'wall'
-  // out: { pos: Vector3 world, dir: unit Vector3 out of the socket } or null when the part is missing
+  // out: { mesh /* part root */, local, normal /* socket and its outward direction in the part's coordinates */,
+  //        pos, dir /* the same in the world, part at rest */ } or null when the part is missing
   function targetOf(kind) {
     const [slotId, port] = TARGETS[kind];
-    const slot = at(slotId);
-    const local = slot?.mesh.userData.ports?.[port];
+    const mesh = at(slotId)?.mesh;
+    const local = mesh?.userData.ports?.[port];
     if (!local) return null;
-    return { pos: slot.mesh.localToWorld(local.clone()), dir: slotId === 'board' ? UP.clone() : faceNormal(slot.mesh, local) };
+    const normal = slotId === 'board' ? UP.clone() : faceNormal(owned.get(slotId).box, local);
+    return { mesh, local, normal, pos: pointOn(mesh, local), dir: normal.clone().applyQuaternion(mesh.quaternion) };
   }
 
   // Tidy route of a plugged-in cable (based on where real builders run them)
@@ -551,7 +748,7 @@ export function initSteps(ctx) {
     const { pos: a } = plug.from;
     const b = target.pos;
     const gpu = at('gpu');
-    const gpuBox = gpu && new THREE.Box3().setFromObject(gpu.mesh);
+    const gpuBox = gpu && owned.get('gpu').box.clone().translate(gpu.mesh.position);
     switch (plug.kind) {
       case 'main': { // along the front wall, over a long graphics card
         const y = gpuBox && gpuBox.max.x > 1.2 ? gpuBox.max.y + 0.15 : 0.6;
@@ -570,11 +767,12 @@ export function initSteps(ctx) {
   // in:  plug, pose – { pos, quat, dir /* side it arrives from */ }, mids – [Vector3 × 3], state – state on arrival
   // out: Promise<bool>, true when it arrived
   function movePlug(plug, pose, mids, state) {
-    const { position, quaternion } = plug.mesh;
+    const { position, quaternion, scale } = plug.mesh;
     const from = position.clone();
     const turnFrom = quaternion.clone();
     const midsFrom = plug.mids.map(m => m.clone());
     plug.state = 'moving';
+    scale.setScalar(1);
     return animate(0.3, k => {
       const e = smooth(k);
       position.lerpVectors(from, pose.pos, e).addScaledVector(pose.dir, 0.25 * Math.sin(Math.PI * e));
@@ -608,7 +806,7 @@ export function initSteps(ctx) {
     const mesh = makePlug(kind);
     const back = localBox(mesh).max.y;
     const rest = lying(mesh, x, y, z, via[1]);
-    const plug = { kind, mesh, back, from, rest, state: 'rest', goal: V() };
+    const plug = { kind, mesh, back, from, rest, state: 'rest', goal: V(), seat: null };
     const { top, dir } = plugBack(plug);
     rest.mids = [...via, via[1].clone().lerp(top.addScaledVector(dir, LEAD), 0.55).setY(top.y)];
     plug.mids = rest.mids.map(m => m.clone());
@@ -628,11 +826,12 @@ export function initSteps(ctx) {
   // in:  slot – the PSU slot
   function addPsuPlugs(slot) {
     const { mesh } = slot;
+    const { box } = owned.get(slot.id);
     for (const [kind, { spot, via }] of Object.entries(PSU_REST)) {
       const local = mesh.userData.ports?.[kind];
       if (!local) continue;
-      const from = { pos: mesh.localToWorld(local.clone()), dir: faceNormal(mesh, local) };
-      addPlug(kind, from, mesh.localToWorld(V(...spot)).toArray(), via.map(p => mesh.localToWorld(V(...p))));
+      const from = { pos: pointOn(mesh, local), dir: faceNormal(box, local).applyQuaternion(mesh.quaternion) };
+      addPlug(kind, from, pointOn(mesh, V(...spot)).toArray(), via.map(p => pointOn(mesh, V(...p))));
     }
   }
 
@@ -645,6 +844,7 @@ export function initSteps(ctx) {
   // Sends a plug back to where it lies when loose
   // in:  plug
   function toRest(plug) {
+    plug.seat = null;
     if (plug.state !== 'rest') movePlug(plug, plug.rest, plug.rest.mids, 'rest');
   }
 
@@ -682,19 +882,28 @@ export function initSteps(ctx) {
     plug.state = 'held';
     plug.goal.copy(plug.mesh.position).setY(CARRY_Y);
     aim(event);
-    targetMark = addMark(target.pos, target.dir, { modes: ['cable'], tooltip: () => t('step.plugHere'), onClick: () => plugIn(plug) }, targetMarks, 1.7);
+    // the marker only shows the place and its tooltip: every click of the hand that
+    // holds a plug is handled in onPointerUp, which also accepts a click next to it
+    targetMark = addMark(target.mesh, target.local, target.normal, 'plug', { modes: ['cable'], tooltip: () => t('step.plugHere'), onClick: () => {} }, 1.7);
     ctx.setMode('cable');
     ctx.audio?.play('pickup');
   }
 
-  // Snaps the carried plug into its socket and tidies the cable
+  // Snaps the carried plug into its socket and tidies the cable. A plug that
+  // does not fit the part (parts.js knows why) stays in the hand.
   // in:  plug
   function plugIn(plug) {
-    if (held !== plug) return;
+    const problem = cableProblem(plug.kind, ctx.getBuild());
+    if (problem) {
+      ctx.ui?.toast(t(problem.key, problem.params), 'error');
+      ctx.audio?.play('error');
+      return;
+    }
     const target = targetOf(plug.kind);
     release();
     if (!target) return toRest(plug);
     const pose = { pos: target.pos, quat: new THREE.Quaternion().setFromUnitVectors(UP, target.dir), dir: target.dir };
+    plug.seat = target;
     movePlug(plug, pose, seatMids(plug, target), 'in').then(done => {
       if (!done) return;
       ctx.cables[plug.kind] = true;
@@ -709,8 +918,8 @@ export function initSteps(ctx) {
   function reroute() {
     const plug = plugs.main;
     if (plug?.state !== 'in') return;
-    const { position, quaternion } = plug.mesh;
-    movePlug(plug, { pos: position.clone(), quat: quaternion.clone(), dir: V() }, seatMids(plug, targetOf('main')), 'in');
+    const target = targetOf('main');
+    movePlug(plug, { pos: target.pos, quat: plug.mesh.quaternion.clone(), dir: V() }, seatMids(plug, target), 'in');
   }
 
   // Puts the carried plug back (Esc, click elsewhere, power on)
@@ -732,6 +941,19 @@ export function initSteps(ctx) {
     const loose = looseMids(held);
     held.mids.forEach((m, i) => m.lerp(loose[i], k));
     drawCable(held);
+  }
+
+  // A plug sitting in a socket is not a child of that part (its cable ends
+  // elsewhere), so it copies the scale the hover effect gives the part and
+  // stays on the moving socket
+  function updateSeated() {
+    for (const plug of Object.values(plugs)) {
+      const { seat, mesh } = plug;
+      if (plug.state !== 'in' || mesh.scale.x === seat.mesh.scale.x) continue;
+      mesh.scale.copy(seat.mesh.scale);
+      mesh.position.copy(pointOn(seat.mesh, seat.local, true));
+      drawCable(plug);
+    }
   }
 
   // Takes a plug and its cable out of the scene
@@ -761,19 +983,34 @@ export function initSteps(ctx) {
 
   addWallPlug();
 
-  window.addEventListener('pointermove', event => held && aim(event));
-  window.addEventListener('pointerdown', event => (pressed = { x: event.clientX, y: event.clientY, held }));
-  // a click (not a camera drag) that started with the plug in the hand:
-  // close to the socket plugs it in, anywhere else puts it back
+  // ============================================================
+  // Pointer and keyboard of the hand that holds a plug or a tool
+  // ============================================================
+  window.addEventListener('pointermove', event => {
+    lastMove = event;
+    if (held) aim(event);
+  });
+  window.addEventListener('pointerdown', event => (pressed = { x: event.clientX, y: event.clientY, held, tool: inHand }));
+  // A click (not a camera drag) that started with the thing already in the hand.
+  // Plug: close to its socket plugs it in, anywhere else puts it back.
+  // Tool: on a bare table top puts it back (markers get their click from core).
   window.addEventListener('pointerup', event => {
-    if (!held || pressed?.held !== held || Math.hypot(event.clientX - pressed.x, event.clientY - pressed.y) > 5) return;
+    if (!pressed || event.button !== 0 || Math.hypot(event.clientX - pressed.x, event.clientY - pressed.y) > CLICK_TRAVEL) return;
     const ray = ctx.pointerRay(event);
     if (!ray) return;
-    const target = targetOf(held.kind);
-    if (target && ray.distanceToPoint(target.pos) < 0.25) plugIn(held);
-    else dropHeld();
+    if (held && pressed.held === held) {
+      const target = targetOf(held.kind);
+      if (target && ray.distanceToPoint(target.pos) < 0.25) plugIn(held);
+      else dropHeld();
+    } else if (inHand && pressed.tool === inHand && meetsTable(ray)) {
+      putBack();
+    }
   });
-  window.addEventListener('keydown', event => event.key === 'Escape' && dropHeld());
+  window.addEventListener('keydown', event => {
+    if (event.key !== 'Escape') return;
+    dropHeld();
+    putBack();
+  });
 
   // ============================================================
   // Rules and build events
@@ -787,7 +1024,7 @@ export function initSteps(ctx) {
 
   ctx.on('installed', slot => {
     const { mesh, flags, id } = slot;
-    owned.set(id, []);
+    owned.set(id, { box: localBox(mesh), items: [] });
     addScrews(slot);
     if (slot.type === 'board' && mesh.userData.lever) addLever(slot);
     if (slot.type === 'gpu') reroute();
@@ -810,7 +1047,7 @@ export function initSteps(ctx) {
   // Forgets everything attached to a slot whose part is leaving
   // in:  slot
   function forget(slot) {
-    owned.get(slot.id)?.forEach(item => item.remove());
+    owned.get(slot.id)?.items.forEach(item => item.remove());
     owned.delete(slot.id);
     for (const extra of extras) {
       if (extra.parent !== slot.mesh) continue;
@@ -831,6 +1068,7 @@ export function initSteps(ctx) {
 
   // core has already sent 'removed' for every part; this clears what is left mid-step
   ctx.on('reset', () => {
+    putBack();
     ctx.slots.forEach(forget);
     extras.forEach(dispose);
     extras.clear();
@@ -839,11 +1077,17 @@ export function initSteps(ctx) {
     refreshHints();
   });
 
-  ctx.on('power', on => on && dropHeld());
+  ctx.on('power', on => {
+    if (!on) return;
+    dropHeld();
+    putBack();
+  });
 
   ctx.on('update', (dt, time) => {
     updateAnims(dt);
     updateHeld(dt);
+    updateTool(dt);
+    updateSeated();
     updateMarks(time);
   });
 }
