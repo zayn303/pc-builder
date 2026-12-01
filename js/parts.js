@@ -1,9 +1,10 @@
 /*
  * PC Builder 3D – parts.js
  * Part catalog (real AMD / Intel / NVIDIA hardware, street prices of
- * late 2026), the build check rules and the 100-point build grade.
+ * late 2026), the shop filters, the physical fit rules, the build
+ * check rules and the 100-point build grade.
  * Author:  Andrii Kolomiiets
- * Version: 3.0, 2026-12-01
+ * Version: 3.1, 2026-12-01
  */
 
 import { addMessages, t, getLang } from './i18n.js';
@@ -21,17 +22,57 @@ addMessages({
     'cat.gpu': 'Graphics card',
     'cat.psu': 'Power supply',
 
-    'spec.board': 'Socket {socket} · {ram} · {chipset} chipset',
+    'spec.board': 'Socket {socket} · {ram} · {chipset} chipset · {form}',
     'spec.cpu': '{socket} · {cores} cores / {threads} threads · up to {ghz} GHz · {watts} W · {igpu}',
     'spec.igpu.yes': 'integrated graphics',
     'spec.igpu.no': 'no integrated graphics',
     'spec.cooler': '{kind} · cools up to {tdp} W · {sockets}',
     'spec.kind.stock': 'Stock cooler',
     'spec.kind.tower': 'Tower cooler',
-    'spec.ram': '{ram}-{mhz} · {gb} GB · 1 stick',
+    'spec.ram': '{ram}-{mhz} · {gb} GB · 1 stick · {form}',
     'spec.ssd': 'M.2 NVMe · {size} · PCIe {gen}.0',
-    'spec.gpu': '{vram} GB VRAM · {watts} W · {fans}× fan',
-    'spec.psu': '{watts} W · 80 PLUS {rating}',
+    'spec.ssd.sata': '2.5" SATA · {size} · 6 Gb/s',
+    'spec.gpu': '{vram} GB VRAM · {watts} W · {fans}× fan · {conn} power plug',
+    'spec.gpu.noPlug': '{vram} GB VRAM · {watts} W · {fans}× fan · no power plug',
+    'spec.psu': '{watts} W · 80 PLUS {rating} · {form} · graphics plugs: {plugs}',
+    'spec.form.dimm': 'DIMM (desktop)',
+    'spec.form.sodimm': 'SO-DIMM (laptop)',
+    'spec.form.matx': 'Micro-ATX',
+    'spec.form.sfx': 'SFX (small)',
+    'spec.form.sata25': '2.5" SATA',
+    'spec.conn.none': 'No plug',
+    'spec.conn.8pin': '8-pin PCIe',
+    'spec.conn.16pin': '16-pin 12V-2x6',
+
+    'filter.socket': 'Socket',
+    'filter.sockets': 'For socket',
+    'filter.ram': 'Memory type',
+    'filter.form': 'Form factor',
+    'filter.brand': 'Brand',
+    'filter.igpu': 'Integrated graphics',
+    'filter.kind': 'Type',
+    'filter.gb': 'Capacity',
+    'filter.mhz': 'Speed',
+    'filter.gen': 'Interface',
+    'filter.vram': 'Video memory',
+    'filter.conn': 'Power plug',
+    'filter.watts': 'Wattage',
+    'filter.rating': '80 PLUS rating',
+    'filter.yes': 'Yes',
+    'filter.no': 'No',
+    'filter.psu.watts.0': 'up to 500 W',
+    'filter.psu.watts.501': '550–800 W',
+    'filter.psu.watts.801': '850–1000 W',
+    'filter.psu.watts.1001': 'over 1000 W',
+
+    'fit.cpuSocket': '{cpu} will not go in: it is made for socket {need}, and its notches and contacts do not line up with the {have} socket on this board.',
+    'fit.ramType': '{ram} will not go in: it is {type} and this board takes {need}, so the notch of the stick is not where the key of the slot is.',
+    'fit.ramForm': '{ram} will not go in: it is a laptop SO-DIMM stick, about half as long as a desktop memory slot.',
+    'fit.coolerSocket': '{cooler} cannot be mounted: it has no bracket for socket {socket}, so its screws do not meet the holes around the processor.',
+    'fit.ssdForm': '{ssd} will not go in: it is a 2.5-inch SATA drive, far too big for the M.2 slot, and this case has no drive bay for it.',
+    'fit.psuForm': '{psu} cannot be mounted: it is a small SFX unit, and its screw holes do not match the ATX opening of the case without an adapter bracket.',
+    'fit.gpuPlug': '{psu} has no {plug} cable for {gpu} (it only has {have}), so it cannot power this card.',
+    'fit.gpuNoSocket': '{gpu} has no power socket: it takes all its power from the slot, so there is nowhere to plug this cable in.',
 
     'check.noBoard': 'No motherboard in the case. Every other part plugs into it.',
     'check.noCpu': 'No processor installed.',
@@ -117,17 +158,57 @@ addMessages({
     'cat.gpu': 'Grafická karta',
     'cat.psu': 'Zdroj',
 
-    'spec.board': 'Pätica {socket} · {ram} · čipset {chipset}',
+    'spec.board': 'Pätica {socket} · {ram} · čipset {chipset} · {form}',
     'spec.cpu': '{socket} · {cores} jadier / {threads} vlákien · do {ghz} GHz · {watts} W · {igpu}',
     'spec.igpu.yes': 'integrovaná grafika',
     'spec.igpu.no': 'bez integrovanej grafiky',
     'spec.cooler': '{kind} · uchladí do {tdp} W · {sockets}',
     'spec.kind.stock': 'Boxový chladič',
     'spec.kind.tower': 'Vežový chladič',
-    'spec.ram': '{ram}-{mhz} · {gb} GB · 1 modul',
+    'spec.ram': '{ram}-{mhz} · {gb} GB · 1 modul · {form}',
     'spec.ssd': 'M.2 NVMe · {size} · PCIe {gen}.0',
-    'spec.gpu': '{vram} GB VRAM · {watts} W · {fans}× ventilátor',
-    'spec.psu': '{watts} W · 80 PLUS {rating}',
+    'spec.ssd.sata': '2,5" SATA · {size} · 6 Gb/s',
+    'spec.gpu': '{vram} GB VRAM · {watts} W · {fans}× ventilátor · napájací konektor {conn}',
+    'spec.gpu.noPlug': '{vram} GB VRAM · {watts} W · {fans}× ventilátor · bez napájacieho konektora',
+    'spec.psu': '{watts} W · 80 PLUS {rating} · {form} · konektory pre grafiku: {plugs}',
+    'spec.form.dimm': 'DIMM (stolný počítač)',
+    'spec.form.sodimm': 'SO-DIMM (notebook)',
+    'spec.form.matx': 'Micro-ATX',
+    'spec.form.sfx': 'SFX (malý)',
+    'spec.form.sata25': '2,5" SATA',
+    'spec.conn.none': 'Bez konektora',
+    'spec.conn.8pin': '8-pin PCIe',
+    'spec.conn.16pin': '16-pin 12V-2x6',
+
+    'filter.socket': 'Pätica',
+    'filter.sockets': 'Pre päticu',
+    'filter.ram': 'Typ pamäte',
+    'filter.form': 'Formát',
+    'filter.brand': 'Značka',
+    'filter.igpu': 'Integrovaná grafika',
+    'filter.kind': 'Typ',
+    'filter.gb': 'Kapacita',
+    'filter.mhz': 'Rýchlosť',
+    'filter.gen': 'Rozhranie',
+    'filter.vram': 'Grafická pamäť',
+    'filter.conn': 'Napájací konektor',
+    'filter.watts': 'Výkon',
+    'filter.rating': 'Certifikát 80 PLUS',
+    'filter.yes': 'Áno',
+    'filter.no': 'Nie',
+    'filter.psu.watts.0': 'do 500 W',
+    'filter.psu.watts.501': '550–800 W',
+    'filter.psu.watts.801': '850–1000 W',
+    'filter.psu.watts.1001': 'nad 1000 W',
+
+    'fit.cpuSocket': 'Procesor {cpu} sa nedá vložiť: je určený pre päticu {need} a jeho výrezy a kontakty nesedia s päticou {have} na tejto doske.',
+    'fit.ramType': 'Modul {ram} sa nedá zasunúť: je typu {type}, ale táto doska podporuje {need}, takže zárez modulu nie je tam, kde je výstupok v slote.',
+    'fit.ramForm': 'Modul {ram} sa nedá zasunúť: je to notebookový modul SO-DIMM, približne o polovicu kratší než pamäťový slot stolného počítača.',
+    'fit.coolerSocket': 'Chladič {cooler} sa nedá pripevniť: nemá úchyt pre päticu {socket}, takže jeho skrutky nesedia s otvormi okolo procesora.',
+    'fit.ssdForm': 'Disk {ssd} sa nedá namontovať: je to 2,5-palcový disk SATA, na slot M.2 je priveľký a táto skrinka preň nemá pozíciu.',
+    'fit.psuForm': 'Zdroj {psu} sa nedá pripevniť: je to malý zdroj formátu SFX a jeho otvory na skrutky bez redukčného rámčeka nesedia s otvorom skrinky pre zdroj ATX.',
+    'fit.gpuPlug': 'Zdroj {psu} nemá kábel {plug} pre kartu {gpu} (má iba {have}), takže ju nedokáže napájať.',
+    'fit.gpuNoSocket': 'Karta {gpu} nemá napájací konektor: všetku energiu berie zo slotu, takže tento kábel nie je kam zapojiť.',
 
     'check.noBoard': 'V skrinke nie je základná doska. Všetky ostatné diely sa zapájajú do nej.',
     'check.noCpu': 'Nie je nainštalovaný procesor.',
@@ -214,8 +295,14 @@ addMessages({
 // cooler.tdp   = heat in W the cooler can take away, same scale
 // perf         = gaming performance index, fastest part = 100
 // color        = CSS hex string (PCB colour / GPU accent colour)
+// form         = size standard: the board has desktop DIMM slots and
+//                one M.2 slot, the case an ATX bay for the power supply
+// ssd.gen      = PCIe generation, 0 for a SATA drive
+// gpu.conn     = power socket of the card; psu.conn = graphics plugs it has
 // Traps to learn from: four sockets, DDR4 next to DDR5, stock
-// coolers on hot processors, processors without graphics, small PSUs.
+// coolers on hot processors, processors without graphics, small PSUs,
+// a supply without the 16-pin plug, and parts that look right but do
+// not fit: laptop SO-DIMM memory, a 2.5" SATA drive, an SFX supply.
 // ============================================================
 export const CATEGORIES = [
   { type: 'board' }, { type: 'cpu' }, { type: 'cooler' }, { type: 'ram' }, { type: 'ssd' }, { type: 'gpu' }, { type: 'psu' },
@@ -226,12 +313,13 @@ const RADEON = '#ed1c24';
 const ARC = '#0071c5';
 
 export const CATALOG = [
-  { id: 'board-b550', type: 'board', brand: 'MSI', name: 'B550-A PRO', short: 'B550-A PRO', price: 110, socket: 'AM4', ram: 'DDR4', chipset: 'B550', color: '#1b1d22' },
-  { id: 'board-b650', type: 'board', brand: 'Gigabyte', name: 'B650 Eagle AX', short: 'B650 EAGLE', price: 140, socket: 'AM5', ram: 'DDR5', chipset: 'B650', color: '#20242c' },
-  { id: 'board-x870e', type: 'board', brand: 'ASUS', name: 'ROG Strix X870E-E Gaming WiFi', short: 'ROG X870E-E', price: 480, socket: 'AM5', ram: 'DDR5', chipset: 'X870E', color: '#14151a' },
-  { id: 'board-b760', type: 'board', brand: 'MSI', name: 'PRO B760-P WiFi DDR4', short: 'B760-P DDR4', price: 130, socket: 'LGA1700', ram: 'DDR4', chipset: 'B760', color: '#1c2230' },
-  { id: 'board-b860', type: 'board', brand: 'ASRock', name: 'B860 Pro RS WiFi', short: 'B860 PRO RS', price: 170, socket: 'LGA1851', ram: 'DDR5', chipset: 'B860', color: '#23262b' },
-  { id: 'board-z890', type: 'board', brand: 'Gigabyte', name: 'Z890 Aorus Elite WiFi7', short: 'Z890 AORUS', price: 290, socket: 'LGA1851', ram: 'DDR5', chipset: 'Z890', color: '#17191f' },
+  { id: 'board-b550', type: 'board', brand: 'MSI', name: 'B550-A PRO', short: 'B550-A PRO', price: 110, socket: 'AM4', ram: 'DDR4', chipset: 'B550', color: '#1b1d22', form: 'ATX' },
+  { id: 'board-b550m', type: 'board', brand: 'Gigabyte', name: 'B550M DS3H', short: 'B550M DS3H', price: 85, socket: 'AM4', ram: 'DDR4', chipset: 'B550', color: '#1a1f2b', form: 'mATX' },
+  { id: 'board-b650', type: 'board', brand: 'Gigabyte', name: 'B650 Eagle AX', short: 'B650 EAGLE', price: 140, socket: 'AM5', ram: 'DDR5', chipset: 'B650', color: '#20242c', form: 'ATX' },
+  { id: 'board-x870e', type: 'board', brand: 'ASUS', name: 'ROG Strix X870E-E Gaming WiFi', short: 'ROG X870E-E', price: 480, socket: 'AM5', ram: 'DDR5', chipset: 'X870E', color: '#14151a', form: 'ATX' },
+  { id: 'board-b760', type: 'board', brand: 'MSI', name: 'PRO B760-P WiFi DDR4', short: 'B760-P DDR4', price: 130, socket: 'LGA1700', ram: 'DDR4', chipset: 'B760', color: '#1c2230', form: 'ATX' },
+  { id: 'board-b860', type: 'board', brand: 'ASRock', name: 'B860 Pro RS WiFi', short: 'B860 PRO RS', price: 170, socket: 'LGA1851', ram: 'DDR5', chipset: 'B860', color: '#23262b', form: 'ATX' },
+  { id: 'board-z890', type: 'board', brand: 'Gigabyte', name: 'Z890 Aorus Elite WiFi7', short: 'Z890 AORUS', price: 290, socket: 'LGA1851', ram: 'DDR5', chipset: 'Z890', color: '#17191f', form: 'ATX' },
 
   { id: 'cpu-r5-5600', type: 'cpu', brand: 'AMD', name: 'Ryzen 5 5600', short: 'RYZEN 5 5600', price: 105, socket: 'AM4', cores: 6, threads: 12, watts: 88, ghz: 4.4, igpu: false, perf: 53 },
   { id: 'cpu-r7-5700x', type: 'cpu', brand: 'AMD', name: 'Ryzen 7 5700X', short: 'RYZEN 5700X', price: 140, socket: 'AM4', cores: 8, threads: 16, watts: 76, ghz: 4.6, igpu: false, perf: 55 },
@@ -251,36 +339,40 @@ export const CATALOG = [
   { id: 'cooler-freezer36', type: 'cooler', brand: 'Arctic', name: 'Freezer 36', short: 'FREEZER 36', price: 30, sockets: ['AM4', 'AM5', 'LGA1700', 'LGA1851'], tdp: 200, kind: 'tower' },
   { id: 'cooler-nhd15', type: 'cooler', brand: 'Noctua', name: 'NH-D15 G2', short: 'NH-D15 G2', price: 150, sockets: ['AM4', 'AM5', 'LGA1700', 'LGA1851'], tdp: 260, kind: 'tower' },
 
-  { id: 'ram-ddr4-8', type: 'ram', brand: 'Kingston', name: 'Fury Beast 8 GB DDR4-3200', short: 'DDR4 8GB', price: 55, ram: 'DDR4', gb: 8, mhz: 3200 },
-  { id: 'ram-ddr4-16', type: 'ram', brand: 'Kingston', name: 'Fury Beast 16 GB DDR4-3200', short: 'DDR4 16GB', price: 105, ram: 'DDR4', gb: 16, mhz: 3200 },
-  { id: 'ram-ddr5-8', type: 'ram', brand: 'Crucial', name: 'Pro 8 GB DDR5-5600', short: 'DDR5 8GB', price: 100, ram: 'DDR5', gb: 8, mhz: 5600 },
-  { id: 'ram-ddr5-16', type: 'ram', brand: 'Corsair', name: 'Vengeance 16 GB DDR5-6000', short: 'DDR5 16GB', price: 200, ram: 'DDR5', gb: 16, mhz: 6000 },
-  { id: 'ram-ddr5-32', type: 'ram', brand: 'G.Skill', name: 'Trident Z5 32 GB DDR5-6400', short: 'DDR5 32GB', price: 400, ram: 'DDR5', gb: 32, mhz: 6400 },
+  { id: 'ram-ddr4-8', type: 'ram', brand: 'Kingston', name: 'Fury Beast 8 GB DDR4-3200', short: 'DDR4 8GB', price: 55, ram: 'DDR4', gb: 8, mhz: 3200, form: 'DIMM' },
+  { id: 'ram-ddr4-16', type: 'ram', brand: 'Kingston', name: 'Fury Beast 16 GB DDR4-3200', short: 'DDR4 16GB', price: 105, ram: 'DDR4', gb: 16, mhz: 3200, form: 'DIMM' },
+  { id: 'ram-ddr5-8', type: 'ram', brand: 'Crucial', name: 'Pro 8 GB DDR5-5600', short: 'DDR5 8GB', price: 100, ram: 'DDR5', gb: 8, mhz: 5600, form: 'DIMM' },
+  { id: 'ram-ddr5-16', type: 'ram', brand: 'Corsair', name: 'Vengeance 16 GB DDR5-6000', short: 'DDR5 16GB', price: 200, ram: 'DDR5', gb: 16, mhz: 6000, form: 'DIMM' },
+  { id: 'ram-ddr5-32', type: 'ram', brand: 'G.Skill', name: 'Trident Z5 32 GB DDR5-6400', short: 'DDR5 32GB', price: 400, ram: 'DDR5', gb: 32, mhz: 6400, form: 'DIMM' },
+  { id: 'ram-sodimm-ddr4-16', type: 'ram', brand: 'Kingston', name: 'Fury Impact 16 GB DDR4-3200 SO-DIMM', short: 'SODIMM DDR4', price: 95, ram: 'DDR4', gb: 16, mhz: 3200, form: 'SO-DIMM' },
+  { id: 'ram-sodimm-ddr5-16', type: 'ram', brand: 'Crucial', name: '16 GB DDR5-5600 SO-DIMM', short: 'SODIMM DDR5', price: 180, ram: 'DDR5', gb: 16, mhz: 5600, form: 'SO-DIMM' },
 
-  { id: 'ssd-970', type: 'ssd', brand: 'Samsung', name: '970 EVO Plus 500 GB', short: '970 EVO PLUS', price: 75, gb: 500, gen: 3 },
-  { id: 'ssd-nv3', type: 'ssd', brand: 'Kingston', name: 'NV3 1 TB', short: 'NV3 1TB', price: 115, gb: 1000, gen: 4 },
-  { id: 'ssd-990', type: 'ssd', brand: 'Samsung', name: '990 Pro 2 TB', short: '990 PRO 2TB', price: 290, gb: 2000, gen: 4 },
-  { id: 'ssd-9100', type: 'ssd', brand: 'Samsung', name: '9100 Pro 2 TB', short: '9100 PRO 2TB', price: 420, gb: 2000, gen: 5 },
+  { id: 'ssd-970', type: 'ssd', brand: 'Samsung', name: '970 EVO Plus 500 GB', short: '970 EVO PLUS', price: 75, gb: 500, gen: 3, form: 'M.2' },
+  { id: 'ssd-nv3', type: 'ssd', brand: 'Kingston', name: 'NV3 1 TB', short: 'NV3 1TB', price: 115, gb: 1000, gen: 4, form: 'M.2' },
+  { id: 'ssd-990', type: 'ssd', brand: 'Samsung', name: '990 Pro 2 TB', short: '990 PRO 2TB', price: 290, gb: 2000, gen: 4, form: 'M.2' },
+  { id: 'ssd-9100', type: 'ssd', brand: 'Samsung', name: '9100 Pro 2 TB', short: '9100 PRO 2TB', price: 420, gb: 2000, gen: 5, form: 'M.2' },
+  { id: 'ssd-870', type: 'ssd', brand: 'Samsung', name: '870 EVO 1 TB 2.5" SATA', short: '870 EVO SATA', price: 100, gb: 1000, gen: 0, form: '2.5"' },
 
-  { id: 'gpu-3050', type: 'gpu', brand: 'NVIDIA', name: 'GeForce RTX 3050 6GB', short: 'RTX 3050', price: 190, watts: 70, perf: 11, vram: 6, len: 1.8, thick: 0.3, fans: 1, color: NVIDIA },
-  { id: 'gpu-5050', type: 'gpu', brand: 'NVIDIA', name: 'GeForce RTX 5050', short: 'RTX 5050', price: 290, watts: 130, perf: 22, vram: 8, len: 1.9, thick: 0.3, fans: 2, color: NVIDIA },
-  { id: 'gpu-b580', type: 'gpu', brand: 'Intel', name: 'Arc B580', short: 'ARC B580', price: 330, watts: 190, perf: 24, vram: 12, len: 2.1, thick: 0.32, fans: 2, color: ARC },
-  { id: 'gpu-5060', type: 'gpu', brand: 'NVIDIA', name: 'GeForce RTX 5060', short: 'RTX 5060', price: 350, watts: 145, perf: 28, vram: 8, len: 2.0, thick: 0.32, fans: 2, color: NVIDIA },
-  { id: 'gpu-9060xt', type: 'gpu', brand: 'AMD', name: 'Radeon RX 9060 XT 16GB', short: 'RX 9060 XT', price: 480, watts: 160, perf: 32, vram: 16, len: 2.0, thick: 0.34, fans: 2, color: RADEON },
-  { id: 'gpu-5060ti', type: 'gpu', brand: 'NVIDIA', name: 'GeForce RTX 5060 Ti 16GB', short: 'RTX 5060 Ti', price: 560, watts: 180, perf: 33, vram: 16, len: 2.1, thick: 0.34, fans: 2, color: NVIDIA },
-  { id: 'gpu-9070', type: 'gpu', brand: 'AMD', name: 'Radeon RX 9070', short: 'RX 9070', price: 690, watts: 220, perf: 48, vram: 16, len: 2.2, thick: 0.4, fans: 2, color: RADEON },
-  { id: 'gpu-5070', type: 'gpu', brand: 'NVIDIA', name: 'GeForce RTX 5070', short: 'RTX 5070', price: 720, watts: 250, perf: 44, vram: 12, len: 2.2, thick: 0.4, fans: 2, color: NVIDIA },
-  { id: 'gpu-9070xt', type: 'gpu', brand: 'AMD', name: 'Radeon RX 9070 XT', short: 'RX 9070 XT', price: 800, watts: 304, perf: 54, vram: 16, len: 2.4, thick: 0.45, fans: 3, color: RADEON },
-  { id: 'gpu-5070ti', type: 'gpu', brand: 'NVIDIA', name: 'GeForce RTX 5070 Ti', short: 'RTX 5070 Ti', price: 1150, watts: 300, perf: 57, vram: 16, len: 2.4, thick: 0.45, fans: 3, color: NVIDIA },
-  { id: 'gpu-5080', type: 'gpu', brand: 'NVIDIA', name: 'GeForce RTX 5080', short: 'RTX 5080', price: 1800, watts: 360, perf: 65, vram: 16, len: 2.5, thick: 0.5, fans: 3, color: NVIDIA },
-  { id: 'gpu-5090', type: 'gpu', brand: 'NVIDIA', name: 'GeForce RTX 5090', short: 'RTX 5090', price: 4999, watts: 575, perf: 100, vram: 32, len: 2.6, thick: 0.6, fans: 3, color: NVIDIA },
+  { id: 'gpu-3050', type: 'gpu', brand: 'NVIDIA', name: 'GeForce RTX 3050 6GB', short: 'RTX 3050', price: 190, watts: 70, perf: 11, vram: 6, len: 1.8, thick: 0.3, fans: 1, color: NVIDIA, conn: 'none' },
+  { id: 'gpu-5050', type: 'gpu', brand: 'NVIDIA', name: 'GeForce RTX 5050', short: 'RTX 5050', price: 290, watts: 130, perf: 22, vram: 8, len: 1.9, thick: 0.3, fans: 2, color: NVIDIA, conn: '8pin' },
+  { id: 'gpu-b580', type: 'gpu', brand: 'Intel', name: 'Arc B580', short: 'ARC B580', price: 330, watts: 190, perf: 24, vram: 12, len: 2.1, thick: 0.32, fans: 2, color: ARC, conn: '8pin' },
+  { id: 'gpu-5060', type: 'gpu', brand: 'NVIDIA', name: 'GeForce RTX 5060', short: 'RTX 5060', price: 350, watts: 145, perf: 28, vram: 8, len: 2.0, thick: 0.32, fans: 2, color: NVIDIA, conn: '8pin' },
+  { id: 'gpu-9060xt', type: 'gpu', brand: 'AMD', name: 'Radeon RX 9060 XT 16GB', short: 'RX 9060 XT', price: 480, watts: 160, perf: 32, vram: 16, len: 2.0, thick: 0.34, fans: 2, color: RADEON, conn: '8pin' },
+  { id: 'gpu-5060ti', type: 'gpu', brand: 'NVIDIA', name: 'GeForce RTX 5060 Ti 16GB', short: 'RTX 5060 Ti', price: 560, watts: 180, perf: 33, vram: 16, len: 2.1, thick: 0.34, fans: 2, color: NVIDIA, conn: '8pin' },
+  { id: 'gpu-9070', type: 'gpu', brand: 'AMD', name: 'Radeon RX 9070', short: 'RX 9070', price: 690, watts: 220, perf: 48, vram: 16, len: 2.2, thick: 0.4, fans: 2, color: RADEON, conn: '8pin' },
+  { id: 'gpu-5070', type: 'gpu', brand: 'NVIDIA', name: 'GeForce RTX 5070', short: 'RTX 5070', price: 720, watts: 250, perf: 44, vram: 12, len: 2.2, thick: 0.4, fans: 2, color: NVIDIA, conn: '16pin' },
+  { id: 'gpu-9070xt', type: 'gpu', brand: 'AMD', name: 'Radeon RX 9070 XT', short: 'RX 9070 XT', price: 800, watts: 304, perf: 54, vram: 16, len: 2.4, thick: 0.45, fans: 3, color: RADEON, conn: '8pin' },
+  { id: 'gpu-5070ti', type: 'gpu', brand: 'NVIDIA', name: 'GeForce RTX 5070 Ti', short: 'RTX 5070 Ti', price: 1150, watts: 300, perf: 57, vram: 16, len: 2.4, thick: 0.45, fans: 3, color: NVIDIA, conn: '16pin' },
+  { id: 'gpu-5080', type: 'gpu', brand: 'NVIDIA', name: 'GeForce RTX 5080', short: 'RTX 5080', price: 1800, watts: 360, perf: 65, vram: 16, len: 2.5, thick: 0.5, fans: 3, color: NVIDIA, conn: '16pin' },
+  { id: 'gpu-5090', type: 'gpu', brand: 'NVIDIA', name: 'GeForce RTX 5090', short: 'RTX 5090', price: 4999, watts: 575, perf: 100, vram: 32, len: 2.6, thick: 0.6, fans: 3, color: NVIDIA, conn: '16pin' },
 
-  { id: 'psu-450', type: 'psu', brand: 'be quiet!', name: 'System Power 10 450 W', short: '450 W', price: 50, watts: 450, rating: 'Bronze' },
-  { id: 'psu-650', type: 'psu', brand: 'Corsair', name: 'RM650e 650 W', short: '650 W', price: 90, watts: 650, rating: 'Gold' },
-  { id: 'psu-750', type: 'psu', brand: 'Seasonic', name: 'Focus GX-750 750 W', short: '750 W', price: 115, watts: 750, rating: 'Gold' },
-  { id: 'psu-850', type: 'psu', brand: 'Corsair', name: 'RM850x 850 W', short: '850 W', price: 145, watts: 850, rating: 'Gold' },
-  { id: 'psu-1000', type: 'psu', brand: 'be quiet!', name: 'Straight Power 12 1000 W', short: '1000 W', price: 210, watts: 1000, rating: 'Platinum' },
-  { id: 'psu-1200', type: 'psu', brand: 'Corsair', name: 'HX1200i 1200 W', short: '1200 W', price: 300, watts: 1200, rating: 'Platinum' },
+  { id: 'psu-450', type: 'psu', brand: 'be quiet!', name: 'System Power 10 450 W', short: '450 W', price: 50, watts: 450, rating: 'Bronze', form: 'ATX', conn: ['8pin'] },
+  { id: 'psu-650', type: 'psu', brand: 'Corsair', name: 'RM650e 650 W', short: '650 W', price: 90, watts: 650, rating: 'Gold', form: 'ATX', conn: ['8pin', '16pin'] },
+  { id: 'psu-750', type: 'psu', brand: 'Seasonic', name: 'Focus GX-750 750 W', short: '750 W', price: 115, watts: 750, rating: 'Gold', form: 'ATX', conn: ['8pin', '16pin'] },
+  { id: 'psu-850', type: 'psu', brand: 'Corsair', name: 'RM850x 850 W', short: '850 W', price: 145, watts: 850, rating: 'Gold', form: 'ATX', conn: ['8pin', '16pin'] },
+  { id: 'psu-1000', type: 'psu', brand: 'be quiet!', name: 'Straight Power 12 1000 W', short: '1000 W', price: 210, watts: 1000, rating: 'Platinum', form: 'ATX', conn: ['8pin', '16pin'] },
+  { id: 'psu-1200', type: 'psu', brand: 'Corsair', name: 'HX1200i 1200 W', short: '1200 W', price: 300, watts: 1200, rating: 'Platinum', form: 'ATX', conn: ['8pin', '16pin'] },
+  { id: 'psu-sf750', type: 'psu', brand: 'Corsair', name: 'SF750 SFX 750 W', short: 'SF750 SFX', price: 170, watts: 750, rating: 'Platinum', form: 'SFX', conn: ['8pin', '16pin'] },
 ];
 
 // ============================================================
@@ -293,17 +385,144 @@ const sizeText = gb => (gb >= 1000 ? `${gb / 1000} TB` : `${gb} GB`);
 // Brand + model, the way a part is named in the check texts. in: part – out: string
 const fullName = part => `${part.brand} ${part.name}`;
 
-// One-line spec of a part in the current language. in: part – out: string
+// Texts of the field values that are words; every other value is shown as it is
+const VALUE_KEYS = {
+  form: { DIMM: 'spec.form.dimm', 'SO-DIMM': 'spec.form.sodimm', mATX: 'spec.form.matx', SFX: 'spec.form.sfx', '2.5"': 'spec.form.sata25' },
+  conn: { none: 'spec.conn.none', '8pin': 'spec.conn.8pin', '16pin': 'spec.conn.16pin' },
+  kind: { stock: 'spec.kind.stock', tower: 'spec.kind.tower' },
+  igpu: { true: 'filter.yes', false: 'filter.no' },
+};
+
+// A field value as text in the current language. in: field, value – out: string
+const valueText = (field, value) => (VALUE_KEYS[field]?.[value] ? t(VALUE_KEYS[field][value]) : String(value));
+
+// The graphics plugs of a power supply as text. in: psu – out: '8-pin PCIe + 16-pin 12V-2x6'
+const plugsText = psu => psu.conn.map(c => valueText('conn', c)).join(' + ');
+
+// One-line spec of a part in the current language; a SATA drive and a card
+// without a power socket have a sentence of their own. in: part – out: string
 export function partSpec(part) {
   const extra = {
+    board: () => ({ form: valueText('form', part.form) }),
     cpu: () => ({
       ghz: part.ghz.toLocaleString(getLang(), { minimumFractionDigits: 1 }),
       igpu: t(part.igpu ? 'spec.igpu.yes' : 'spec.igpu.no'),
     }),
-    cooler: () => ({ kind: t('spec.kind.' + part.kind), sockets: part.sockets.join(' / ') }),
-    ssd: () => ({ size: sizeText(part.gb) }),
+    cooler: () => ({ kind: valueText('kind', part.kind), sockets: part.sockets.join(' / ') }),
+    ram: () => ({ form: valueText('form', part.form) }),
+    ssd: () => ({ size: sizeText(part.gb), key: part.form === 'M.2' ? 'spec.ssd' : 'spec.ssd.sata' }),
+    gpu: () => ({ conn: valueText('conn', part.conn), key: part.conn === 'none' ? 'spec.gpu.noPlug' : 'spec.gpu' }),
+    psu: () => ({ form: valueText('form', part.form), plugs: plugsText(part) }),
   }[part.type];
-  return t('spec.' + part.type, { ...part, ...extra?.() });
+  const { key = 'spec.' + part.type, ...params } = extra();
+  return t(key, { ...part, ...params });
+}
+
+// ============================================================
+// Shop filters
+// FILTERS = { [type]: [{ field, labelKey, options: [{ value, labelKey? }] }] }
+// An option without a labelKey is shown as String(value).
+// ============================================================
+const FILTER_FIELDS = {
+  board: ['socket', 'ram', 'form'],
+  cpu: ['brand', 'socket', 'igpu'],
+  cooler: ['kind', 'sockets'],
+  ram: ['ram', 'form', 'gb', 'mhz'],
+  ssd: ['form', 'gen', 'gb'],
+  gpu: ['brand', 'vram', 'conn'],
+  psu: ['watts', 'form', 'rating'],
+};
+
+// Power supplies are filtered by wattage range: the lowest wattage of each range
+const WATT_STEPS = [0, 501, 801, 1001];
+
+// Number fields shown with their unit; the text is the same in both languages
+const UNIT_TEXT = {
+  'ram.gb': gb => `${gb} GB`,
+  'ram.mhz': mhz => `${mhz} MHz`,
+  'ssd.gb': sizeText,
+  'ssd.gen': gen => (gen ? `PCIe ${gen}.0` : 'SATA'),
+  'gpu.vram': gb => `${gb} GB`,
+};
+
+// Start of the wattage range a power supply belongs to. in: watts – out: one of WATT_STEPS
+const wattStep = watts => WATT_STEPS.findLast(step => watts >= step);
+
+// Values a filter offers: the ones the parts of that type really have, numbers ascending
+// (a list field counts every entry, a wattage counts as its range). in: type, field – out: [value]
+function filterValues(type, field) {
+  const parts = CATALOG.filter(p => p.type === type);
+  const values = [...new Set(parts.flatMap(p => (field === 'watts' ? wattStep(p.watts) : p[field])))];
+  return typeof values[0] === 'number' ? values.sort((a, b) => a - b) : values;
+}
+
+// One filter option; the text of a number with a unit is registered as a message here.
+// in: type, field, value – out: { value, labelKey? }
+function filterOption(type, field, value) {
+  const labelKey = `filter.${type}.${field}.${value}`;
+  const unit = UNIT_TEXT[`${type}.${field}`]?.(value);
+  if (unit) addMessages({ en: { [labelKey]: unit }, sk: { [labelKey]: unit } });
+  if (unit || field === 'watts') return { value, labelKey };
+  return VALUE_KEYS[field]?.[value] ? { value, labelKey: VALUE_KEYS[field][value] } : { value };
+}
+
+export const FILTERS = Object.fromEntries(Object.entries(FILTER_FIELDS).map(([type, fields]) => [
+  type,
+  fields.map(field => ({ field, labelKey: 'filter.' + field, options: filterValues(type, field).map(v => filterOption(type, field, v)) })),
+]));
+
+// True when a part passes one filter option: its field equals the value, its list field
+// (cooler sockets) contains it, or its wattage lies in the range. in: part, field, value – out: bool
+export function matchesFilter(part, field, value) {
+  if (part.type === 'psu' && field === 'watts') return wattStep(part.watts) === value;
+  return [part[field]].flat().includes(value);
+}
+
+// ============================================================
+// Physical fit – what cannot be put in or plugged in at all
+// ============================================================
+
+// A refusal and the values for its text. in: key, params – out: { key, params }
+const problem = (key, params) => ({ key, params });
+
+// Per slot type: why the part cannot go in, or null. A rule that needs the board or the
+// processor finds no problem while that part is missing. in: part, build – out: { key, params } | null
+const FIT_RULES = {
+  cpu(cpu, build) {
+    const board = build.board?.part;
+    return board && cpu.socket !== board.socket ? problem('fit.cpuSocket', { cpu: fullName(cpu), need: cpu.socket, have: board.socket }) : null;
+  },
+  cooler(cooler, build) {
+    const socket = (build.board ?? build.cpu)?.part.socket;
+    return socket && !cooler.sockets.includes(socket) ? problem('fit.coolerSocket', { cooler: fullName(cooler), socket }) : null;
+  },
+  ram(ram, build) {
+    const board = build.board?.part;
+    if (ram.form !== 'DIMM') return problem('fit.ramForm', { ram: fullName(ram) });
+    return board && ram.ram !== board.ram ? problem('fit.ramType', { ram: fullName(ram), type: ram.ram, need: board.ram }) : null;
+  },
+  ssd: ssd => (ssd.form !== 'M.2' ? problem('fit.ssdForm', { ssd: fullName(ssd) }) : null),
+  psu: psu => (psu.form !== 'ATX' ? problem('fit.psuForm', { psu: fullName(psu) }) : null),
+};
+
+// Physical fit of a part that is about to be put into a slot.
+// in:  part, slot – { id, type }, build – see ctx.getBuild()
+// out: { key, params } saying what stops it | null when it fits
+export function fitProblem(part, slot, build) {
+  return (part.type === slot.type && FIT_RULES[slot.type]?.(part, build)) || null;
+}
+
+// Why a power cable cannot be plugged in. Only the graphics cable can fail: the card
+// has no power socket, or the power supply has no plug of the card's kind.
+// in:  kind – 'main'|'cpu'|'gpu'|'wall', build – see ctx.getBuild()
+// out: { key, params } | null when nothing stops it
+export function cableProblem(kind, build) {
+  const gpu = build.gpu?.part;
+  const psu = build.psu?.part;
+  if (kind !== 'gpu' || !gpu) return null;
+  if (gpu.conn === 'none') return problem('fit.gpuNoSocket', { gpu: fullName(gpu) });
+  if (!psu || psu.conn.includes(gpu.conn)) return null;
+  return problem('fit.gpuPlug', { psu: fullName(psu), gpu: fullName(gpu), plug: valueText('conn', gpu.conn), have: plugsText(psu) });
 }
 
 // ============================================================
@@ -328,11 +547,11 @@ function powerNeed(cpu, gpu) {
   return { draw, need: Math.ceil((draw * PSU_HEADROOM) / 50) * 50 };
 }
 
-// How the memory sticks sit on the board.
-// in: sticks – build.ram, board – part or undefined
+// How the memory sticks sit on the board; a laptop stick or one of the other
+// DDR generation is wrong. in: sticks – build.ram, board – part or undefined
 // out: { mode: 'none'|'wrong'|'single'|'same'|'slots'|'three'|'dual', gb, where, wrong: [stick] }
 function memoryState(sticks, board) {
-  const wrong = board ? sticks.filter(s => s.part.ram !== board.ram) : [];
+  const wrong = sticks.filter(s => s.part.form !== 'DIMM' || (board && s.part.ram !== board.ram));
   const gb = sticks.reduce((sum, s) => sum + s.part.gb, 0);
   const where = sticks.map(s => s.slot).sort().join(' + ');
   const channels = new Set(sticks.map(s => s.slot[0]));
@@ -406,7 +625,11 @@ export function checkBuild(build) {
   // --- memory ---
   const mem = memoryState(build.ram, board);
   const memParams = { gb: mem.gb, where: mem.where, channel: mem.where[0], type: board?.ram };
-  mem.wrong.forEach(s => add('error', 'check.ramType', { type: s.part.ram, slot: s.slot, need: board.ram }, 'ram-' + s.slot.toLowerCase()));
+  mem.wrong.forEach(s => {
+    const slot = 'ram-' + s.slot.toLowerCase();
+    if (s.part.form !== 'DIMM') add('error', 'fit.ramForm', { ram: fullName(s.part) }, slot);
+    else add('error', 'check.ramType', { type: s.part.ram, slot: s.slot, need: board.ram }, slot);
+  });
   if (mem.mode === 'none') add('error', 'check.noRam');
   else if (mem.mode !== 'wrong') {
     const key = { single: 'check.ramSingle', same: 'check.ramSameChannel', slots: 'check.ramSlots', three: 'check.ramThree', dual: 'check.ramOk' }[mem.mode];
@@ -419,12 +642,16 @@ export function checkBuild(build) {
   else if (cpu) add('warn', 'check.igpu', { cpu: fullName(cpu) });
 
   // --- storage ---
-  if (ssd) add('ok', 'check.ssdOk', { ssd: fullName(ssd) });
-  else add('warn', 'check.noSsd');
+  const ssdMisfit = ssd && FIT_RULES.ssd(ssd);
+  if (!ssd) add('warn', 'check.noSsd');
+  else if (ssdMisfit) add('error', ssdMisfit.key, ssdMisfit.params, 'ssd');
+  else add('ok', 'check.ssdOk', { ssd: fullName(ssd) });
 
   // --- power supply: below the draw the PC shuts down, below the need it has no reserve ---
   if (!psu) add('error', 'check.noPsu');
   else {
+    const psuMisfit = FIT_RULES.psu(psu);
+    if (psuMisfit) add('error', psuMisfit.key, psuMisfit.params, 'psu');
     const power = { ...powerNeed(cpu, gpu), watts: psu.watts };
     if (psu.watts < power.draw) add('error', 'check.psuWeak', power, 'psu');
     else if (psu.watts < power.need) add('warn', 'check.psuTight', power, 'psu');
@@ -434,7 +661,9 @@ export function checkBuild(build) {
     const before = items.length;
     if (board && !build.cables.main) add('error', 'check.cableMain', {}, 'board');
     if (board && !build.cables.cpu) add('error', 'check.cableCpu', {}, 'board');
-    if (needsGpuCable(gpu) && !build.cables.gpu) add('error', 'check.cableGpu', { gpu: fullName(gpu), watts: gpu.watts }, 'gpu');
+    const noPlug = cableProblem('gpu', build);
+    if (needsGpuCable(gpu) && !build.cables.gpu && noPlug) add('error', noPlug.key, noPlug.params, 'psu');
+    else if (needsGpuCable(gpu) && !build.cables.gpu) add('error', 'check.cableGpu', { gpu: fullName(gpu), watts: gpu.watts }, 'gpu');
     if (!build.cables.wall) add('error', 'check.cableWall', {}, 'psu');
     if (build.psu.switchOn === false) add('error', 'check.switchOff', {}, 'psu');
     if (items.length === before) add('ok', 'check.cablesOk');
@@ -482,11 +711,11 @@ function gradeBalance(cpu, gpu) {
 }
 
 // PSU sizing (10): weaker than the draw 0, no 30 % reserve 5, the smallest fitting
-// catalog unit or one size bigger 10, two sizes bigger 7, even bigger 4
+// ATX unit of the catalog or one size bigger 10, two sizes bigger 7, even bigger 4
 function gradePsu(cpu, gpu, psu) {
   if (!psu) return row('grade.psu.none', {}, 0, 10);
   const { draw, need } = powerNeed(cpu, gpu);
-  const sizes = CATALOG.filter(p => p.type === 'psu').map(p => p.watts).sort((a, b) => a - b);
+  const sizes = CATALOG.filter(p => p.type === 'psu' && p.form === 'ATX').map(p => p.watts).sort((a, b) => a - b);
   const ideal = sizes.find(w => w >= need) ?? sizes.at(-1);
   const params = { watts: psu.watts, draw, need, ideal };
   if (psu.watts < draw) return row('grade.psu.weak', params, 0, 10);
