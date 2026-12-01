@@ -15,6 +15,16 @@ pnpm build      # static build into dist/
 
 Three.js 0.186.1, Vite 8. Needs WebGL 2. English and Slovak.
 
+Docker (no Node needed, nginx serves the built site):
+
+```
+docker build -t pc-builder-3d .
+docker run --rm -p 8080:80 pc-builder-3d      # http://localhost:8080
+```
+
+Level results and settings are kept in the browser's localStorage under keys starting with `pcb-`. To reset the
+progress, run `localStorage.removeItem('pcb-progress')` in the browser console (F12) and reload.
+
 ## How to play
 
 1. **Start menu**: pick one of 5 levels. Each has a budget and shows your best grade and the best grade possible
