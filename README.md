@@ -22,8 +22,8 @@ docker build -t pc-builder-3d .
 docker run --rm -p 8080:80 pc-builder-3d      # http://localhost:8080
 ```
 
-Level results and settings are kept in the browser's localStorage under keys starting with `pcb-`. To reset the
-progress, run `localStorage.removeItem('pcb-progress')` in the browser console (F12) and reload.
+Level results and settings are kept in the browser's localStorage under keys starting with `pcb-`. **Reset
+progress** in the start menu deletes the results (after a confirmation).
 
 ## How to play
 

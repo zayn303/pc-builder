@@ -6,7 +6,7 @@
  * docked panels (tasks, controls legend, place of the inspection inset, chips
  * that reopen hidden panels), tooltip, the About and the confirm dialog.
  * Author:  Andrii Kolomiiets
- * Version: 3.4, 2026-12-01
+ * Version: 3.5, 2026-12-03
  */
 import { addMessages, t, getLang, setLang, onLangChange } from './i18n.js';
 import { CATEGORIES, CATALOG, FILTERS, matchesFilter, partSpec, checkBuild } from './parts.js';
@@ -37,6 +37,7 @@ addMessages({
     'ui.start.none': 'not played',
     'ui.start.possible': 'Best possible',
     'ui.start.how': 'How to play',
+    'ui.start.reset': 'Reset progress',
     'ui.budget.of': 'of {budget}',
     'ui.chips': 'Hidden panels',
     'ui.chip.open': 'Open',
@@ -91,6 +92,9 @@ addMessages({
     'ui.confirm.giveup.title': 'Give up this level?',
     'ui.confirm.giveup.text': 'The build is thrown away and you go back to the level menu. Your best result so far is kept.',
     'ui.confirm.giveup.yes': 'Give up',
+    'ui.confirm.reset.title': 'Reset your progress?',
+    'ui.confirm.reset.text': 'Your best results on all levels will be deleted. This cannot be undone.',
+    'ui.confirm.reset.yes': 'Reset progress',
     'ui.confirm.no': 'Cancel',
     'ui.about.eyebrow': 'Semester project · Počítačová grafika',
     'ui.about.intro': 'Every level is a budget, and the budget limits how good the grade can get. Order parts on the tablet, unpack the delivery, put the parts into the case, screw them down, plug in the cables and press the power button on the case. Careful: the shop also sells parts that do not fit together; a wrong one can be returned there for its full price. The running PC gets a grade: aim for the best one the budget allows.',
@@ -145,6 +149,7 @@ addMessages({
     'ui.start.none': 'nehrané',
     'ui.start.possible': 'Možné maximum',
     'ui.start.how': 'Ako hrať',
+    'ui.start.reset': 'Vymazať postup',
     'ui.budget.of': 'z {budget}',
     'ui.chips': 'Skryté panely',
     'ui.chip.open': 'Otvoriť',
@@ -200,6 +205,9 @@ addMessages({
     'ui.confirm.giveup.title': 'Vzdať túto úroveň?',
     'ui.confirm.giveup.text': 'Zostava sa zahodí a vrátite sa do ponuky úrovní. Váš doterajší najlepší výsledok zostane uložený.',
     'ui.confirm.giveup.yes': 'Vzdať sa',
+    'ui.confirm.reset.title': 'Vymazať váš postup?',
+    'ui.confirm.reset.text': 'Vaše najlepšie výsledky vo všetkých úrovniach sa vymažú. Túto akciu nemožno vrátiť späť.',
+    'ui.confirm.reset.yes': 'Vymazať postup',
     'ui.confirm.no': 'Zrušiť',
     'ui.about.eyebrow': 'Semestrálny projekt · Počítačová grafika',
     'ui.about.intro': 'Každá úroveň je rozpočet a rozpočet určuje, aká dobrá môže známka byť. Objednajte diely na tablete, rozbaľte zásielku, vložte diely do skrinky, priskrutkujte ich, zapojte káble a stlačte tlačidlo napájania na skrinke. Pozor: v obchode sú aj diely, ktoré k sebe nepasujú; nesprávny diel tam môžete vrátiť za plnú cenu. Bežiaci počítač dostane známku: usilujte sa o najlepšiu, akú rozpočet dovolí.',
@@ -1144,9 +1152,17 @@ export function initUI(ctx) {
   }
 
   // What "yes" in the confirm dialog does, by kind of question
-  const LEAVE = { restart: () => ctx.actions.restartLevel(), giveup: () => ctx.actions.giveUp() };
+  const LEAVE = {
+    restart: () => ctx.actions.restartLevel(),
+    giveup: () => ctx.actions.giveUp(),
+    reset: () => {
+      ctx.actions.resetProgress();
+      drawStart();
+    },
+  };
 
-  // Asks before the build is thrown away. in: kind – 'restart' | 'giveup' (key of LEAVE and of the texts ui.confirm.<kind>.*)
+  // Asks before the build or the saved results are thrown away.
+  // in: kind – 'restart' | 'giveup' | 'reset' (key of LEAVE and of the texts ui.confirm.<kind>.*)
   function confirmLeave(kind) {
     showModal(() => el('div', { class: 'dialog small glass', role: 'alertdialog', 'aria-modal': 'true', 'aria-labelledby': 'confirm-title', 'aria-describedby': 'confirm-text' },
       el('h2', { id: 'confirm-title', text: t(`ui.confirm.${kind}.title`) }),
@@ -1208,7 +1224,11 @@ export function initUI(ctx) {
       el('div', { class: 'levels' }, ...LEVELS.map(levelCard)),
       el('footer', {},
         el('p', { text: CREDITS.map(key => t(`ui.about.${key}.v`)).join(' · ') }),
-        el('button', { class: 'btn', type: 'button', 'data-key': 'how', onclick: showAbout }, icon('about'), t('ui.start.how'))))));
+        el('div', { class: 'row' },
+          Object.keys(ctx.game.progress()).length
+            ? el('button', { class: 'btn', type: 'button', 'data-key': 'reset', onclick: () => confirmLeave('reset') }, t('ui.start.reset'))
+            : null,
+          el('button', { class: 'btn', type: 'button', 'data-key': 'how', onclick: showAbout }, icon('about'), t('ui.start.how')))))));
   }
 
   // Shows the start menu: at the start and when core comes back from a level

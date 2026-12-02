@@ -9,7 +9,7 @@
  * lever, paste, cables, PSU switch) in steps.js, the picture on the
  * monitor in screen.js.
  * Author:  Andrii Kolomiiets
- * Version: 3.4, 2026-12-01
+ * Version: 3.5, 2026-12-03
  */
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
@@ -1069,6 +1069,13 @@ function progress() {
   }
 }
 
+// actions.resetProgress: forgets the best results of every level
+function resetProgress() {
+  try {
+    localStorage.removeItem(PROGRESS_KEY);
+  } catch { /* private mode: nothing was kept */ }
+}
+
 // Stores the best results; a browser without storage just forgets them
 // in:  results – { [level id]: { score, grade } }
 function saveProgress(results) {
@@ -1273,7 +1280,7 @@ const ctx = {
   tool: null, // 'screwdriver' | 'paste' while mode is 'tool' (written by steps.js)
   pointerRay, clickables,
   guards: { install: [whilePowered], remove: [whilePowered] },
-  actions: { order: orderParts, returnPart, check, power: togglePower, reset, startLevel, restartLevel, giveUp },
+  actions: { order: orderParts, returnPart, check, power: togglePower, reset, startLevel, restartLevel, giveUp, resetProgress },
   game: {
     get spent() { return spent; },
     get powered() { return powered; },
