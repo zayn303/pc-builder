@@ -1,0 +1,1103 @@
+% ============================================================
+% PC Builder 3D – Systémová príručka
+% Preklad (v priečinku docs/):  latexmk -jobname=Systemova_prirucka systemova-prirucka.tex
+% ============================================================
+\documentclass[11pt, a4paper]{article}
+\input{spolocne}
+\usepackage{algorithm}
+\usepackage{algpseudocode}
+\floatname{algorithm}{Algoritmus}
+\algrenewcommand\algorithmicfunction{\textbf{funkcia}}
+\algrenewcommand\algorithmicreturn{\textbf{vráť}}
+\algrenewcommand\algorithmicfor{\textbf{pre}}
+\algrenewcommand\algorithmicdo{\textbf{opakuj}}
+\algrenewcommand\algorithmicif{\textbf{ak}}
+\algrenewcommand\algorithmicthen{\textbf{potom}}
+\algrenewcommand\algorithmicend{\textbf{koniec}}
+\algrenewcommand\algorithmicelse{\textbf{inak}}
+\algrenewtext{EndFor}{\textbf{koniec cyklu}}
+\algrenewtext{EndIf}{\textbf{koniec podmienky}}
+\algrenewtext{EndFunction}{\textbf{koniec funkcie}}
+
+\hypersetup{pdftitle={PC Builder 3D – Systémová príručka}, pdfauthor={Andrii Kolomiiets}}
+
+\begin{document}
+\titulnastrana{Systémová príručka}
+\nastavhlavicku{Systémová príručka}
+
+\tableofcontents
+\clearpage
+
+% ============================================================
+\section{Funkcia programu}
+% ============================================================
+\projekt{} je trojrozmerná hra pre webový prehliadač. Hráč si vyberie jednu z~piatich úrovní, z~ktorých
+každá predstavuje rozpočet, na tablete v~3D scéne nakúpi diely počítača, rozbalí doručený balík, diely
+ručne vloží do skrinky, priskrutkuje ich, zapojí káble a počítač zapne. Hra overí kompatibilitu zostavy,
+na monitore v~scéne zobrazí test po zapnutí a informácie o~systéme a zostavu ohodnotí na stupnici 0 až
+100 bodov so známkou A+ až F. Ku každej úrovni hra vypočíta najlepší výsledok, aký sa dá za daný rozpočet
+dosiahnuť.
+
+Podrobný opis ovládania pre hráča obsahuje samostatný dokument \emph{Používateľská príručka}. Táto
+príručka opisuje vnútornú stavbu programu verzie \verzia{} (vetva \texttt{upgrade}, december 2026): návrh,
+použité algoritmy a údajové štruktúry, moduly, preklad a nadväznosť na iné programové produkty.
+
+Program je napísaný v~jazyku JavaScript (ES moduly) nad knižnicou Three.js 0.186.1 (r186), vývojový
+server a zostavenie zabezpečuje nástroj Vite 8. Zdrojové texty majú spolu približne 9\,400 riadkov
+v~15 moduloch, ďalej jeden súbor štýlov (\subor{css/style.css}) a stránku \subor{index.html}.
+
+% ============================================================
+\section{Popis programu}
+% ============================================================
+\subsection{Popis riešenia}
+
+\subsubsection{Návrh}
+Program je jednostránková webová aplikácia. Stránka \subor{index.html} obsahuje len prvok
+\subor{<main id="viewport">} a načíta modul \subor{js/main.js}. Celé okno vypĺňa plátno (canvas)
+WebGL, na ktoré sa kreslí 3D scéna; všetky ostatné prvky rozhrania (úvodná ponuka, okná, hlásenia,
+panely) vytvára modul \subor{ui.js} ako HTML prvky, ktoré plávajú nad plátnom.
+
+Návrh dodržiava tieto zásady:
+\begin{itemize}
+  \item \textbf{Jadro a moduly funkcií.} Modul \subor{main.js} (jadro) vytvorí scénu, kameru, renderer,
+    sloty pre diely a stav hry a všetko potrebné vloží do jedného zdieľaného objektu \texttt{ctx}
+    (kontext). Každý modul funkcií exportuje jednu inicializačnú funkciu \texttt{init…(ctx)}, ktorá si
+    z~kontextu zoberie, čo potrebuje, prihlási sa na udalosti a pridá svoj priečinok do panela
+    nastavení lil-gui. Moduly sa navzájom nevolajú priamo; komunikujú cez udalosti kontextu
+    (\texttt{ctx.on} / \texttt{ctx.emit}) a cez háčiky, ktoré môžu nahradiť
+    (\texttt{ctx.render}, \texttt{ctx.mainViewRect}, \texttt{ctx.animateInstall}).
+  \item \textbf{Čistá logika bez grafiky.} Katalóg dielov, pravidlá kompatibility, kontrola a hodnotenie
+    zostavy (\subor{parts.js}) a úrovne s~hľadaním najlepšej zostavy (\subor{levels.js}) nepoužívajú
+    DOM ani Three.js. Pracujú nad jednoduchým opisom zostavy (objekt \texttt{build}), ktorý jadro
+    zostaví funkciou \texttt{getBuild()}. Vďaka tomu sa dajú spustiť aj mimo prehliadača
+    (napríklad v~Node.js pri výpočte najlepších výsledkov úrovní).
+  \item \textbf{Procedurálne modely.} Všetky modely okrem dvoch nástrojov (skrutkovač a striekačka
+    s~pastou, súbory OBJ/MTL) sa skladajú z~primitív Three.js a textúr kreslených na 2D plátno
+    (\subor{models.js}, \subor{environment.js}). Program preto nepotrebuje veľké 3D súbory;
+    priečinok \subor{public/} má približne 1{,}1~MB.
+  \item \textbf{Dva jazyky.} Každý modul registruje svoje texty v~angličtine a slovenčine funkciou
+    \texttt{addMessages()} a číta ich funkciou \texttt{t(kľúč, parametre)} (\subor{i18n.js}).
+    Pri zmene jazyka moduly prekreslia svoje texty.
+\end{itemize}
+
+Obrázok~\ref{obr:architektura} zobrazuje vrstvy programu. Podrobný diagram závislostí modulov je
+v~časti~\ref{sec:moduly}.
+
+\begin{figure}[H]\centering
+\begin{tikzpicture}[vrstva/.style={draw=black!70, rounded corners=2pt, align=center, font=\small\sffamily,
+    minimum height=2.3em, text width=#1, inner xsep=4pt}, horna/.style={minimum height=1.75cm}]
+  \node[vrstva=7.4cm, fill=blue!6, horna] (funkcie) at (-3.95,0)
+    {\textbf{Moduly funkcií} \texttt{init…(ctx)} a modely\\\footnotesize\ttfamily ui steps interaction lighting environment\\\footnotesize\ttfamily camera views screen audio {\sffamily|} models thumbs};
+  \node[vrstva=6.6cm, fill=green!8, horna] (logika) at (4.35,0)
+    {\textbf{Čistá logika} bez grafiky\\\footnotesize\ttfamily parts levels i18n\\\footnotesize katalóg, pravidlá, hodnotenie, úrovne, texty};
+  \node[vrstva=15.2cm, fill=blue!12] (jadro) at (0,-1.6)
+    {\texttt{main.js} – jadro: scéna, sloty, stav hry, raycaster, kontext \texttt{ctx}, udalosti, hlavná slučka};
+  \node[vrstva=15.2cm, fill=black!6] (three) at (0,-2.65)
+    {Three.js r186 (jadro, OrbitControls, OBJLoader, MTLLoader, lil-gui)};
+  \node[vrstva=15.2cm, fill=black!6] (prehliadac) at (0,-3.7)
+    {Prehliadač: WebGL 2, Canvas 2D, Web Audio, DOM, localStorage};
+  \node[vrstva=15.2cm, fill=black!3] (data) at (0,-4.75)
+    {Statické súbory: \texttt{index.html}, \texttt{css/style.css}, \texttt{public/texture/*}, \texttt{public/models/tools/*}};
+\end{tikzpicture}
+\caption{Vrstvy programu}\label{obr:architektura}
+\end{figure}
+
+\subsubsection{Prípady použitia}
+Program má jedného aktéra, hráča. Diagram prípadov použitia (obr.~\ref{obr:usecase}) zhŕňa, čo hráč
+v~programe robí. Prípad \emph{Zapnúť počítač} vždy zahŕňa kontrolu zostavy; ak kontrola prejde, po
+piatich sekundách nasleduje hodnotenie, inak sa otvorí okno kontroly so zoznamom chýb.
+
+\begin{figure}[H]\centering
+\begin{tikzpicture}[
+  uc/.style={ellipse, draw=black!70, fill=blue!5, font=\footnotesize\sffamily, align=center,
+    minimum width=4.6cm, minimum height=0.62cm, inner sep=0.5pt},
+  rel/.style={-{Stealth[length=2mm]}, dashed, black!60},
+]
+  % aktér
+  \begin{scope}[shift={(0,-4.75)}]
+    \draw[thick] (0,0.55) circle (0.22);
+    \draw[thick] (0,0.33) -- (0,-0.35) (-0.35,0.12) -- (0.35,0.12) (0,-0.35) -- (-0.28,-0.8) (0,-0.35) -- (0.28,-0.8);
+    \node[font=\small\sffamily] at (0,-1.1) {Hráč};
+  \end{scope}
+  \coordinate (A) at (0.4,-4.6);
+  % hranica systému
+  \draw[rounded corners, black!50] (2.9,0.55) rectangle (15.55,-10.05);
+  \node[font=\small\sffamily\bfseries, anchor=north east] at (15.45,0.45) {PC Builder 3D};
+  \foreach \i/\t in {1/Vybrať úroveň, 2/Nakúpiť diely, 3/Vrátiť diel, 4/Rozbaliť balík,
+      5/Vložiť alebo vybrať diel, 6/Skrutkovať{,} naniesť pastu, 7/Ovládať páčku pätice,
+      8/Zapojiť kábel{,} prepnúť vypínač, 9/Zapnúť alebo vypnúť počítač, 10/Ovládať kameru,
+      11/Zmeniť jazyk{,} zvuk{,} nastavenia scény, 12/Reštartovať úroveň{,} vzdať sa,
+      13/Vymazať postup, 14/Zobraziť O~hre}
+    \node[uc] (u\i) at (6.3,{-0.72*(\i-1)}) {\t};
+  \foreach \i in {1,...,14} \draw[black!60] (A) -- (u\i.west);
+  \node[uc, minimum width=3.4cm] (k) at (13.3,-5.04) {Kontrola zostavy};
+  \node[uc, minimum width=3.4cm] (h) at (13.3,-7.2) {Hodnotenie zostavy};
+  \draw[rel] (u9) -- node[popis, above] {«include»} (k);
+  \draw[rel] (h) -- node[popis, below, sloped] {«extend»} (u9);
+\end{tikzpicture}
+\caption{Diagram prípadov použitia}\label{obr:usecase}
+\end{figure}
+
+\subsubsection{Teoretický základ}\label{sec:teoria}
+
+\paragraph{Graf scény.}
+Scéna Three.js je strom objektov \texttt{Object3D}. Každý uzol má lokálnu transformáciu (posunutie
+$\mathbf{t}$, rotáciu danú kvaterniónom $q$ a mierku $\mathbf{s}$) a jeho svetová matica je súčinom
+matice rodiča a lokálnej matice:
+\begin{equation}
+  M_\text{svet}(u) = M_\text{svet}(\text{rodič}(u)) \cdot T(\mathbf{t}_u)\, R(q_u)\, S(\mathbf{s}_u).
+\end{equation}
+Program túto vlastnosť využíva vo veľkej miere. Model dielu je skupina (\texttt{Group}) s~počiatkom
+v~strede spodnej hrany miesta, kam sa diel zasúva, takže sa dá položiť priamo na súradnice slotu.
+Krúžky označujúce skrutky, pastu a páčku sú potomkami dielu, na ktorom ležia, preto sa pri efekte
+pod kurzorom (zväčšenie dielu) zväčšujú a posúvajú spolu s~ním. Páčka pätice a vypínač zdroja sú
+otočné uzly (\emph{pivot}) vnútri modelu dielu. Bod $\mathbf{p}$ zadaný v~súradniciach dielu
+prepočítava funkcia \texttt{pointOn} v~\subor{steps.js} ako
+$\mathbf{p}_\text{svet} = q \cdot (\mathbf{s} \odot \mathbf{p}) + \mathbf{t}$.
+Jednotkou scény je 1~dm: doska stola leží v~rovine $y = 0$, izba má rozmery
+$3{,}4 \times 3{,}2 \times 2{,}6$~m.
+
+\paragraph{Premietanie a kamery.}
+Hlavná kamera je perspektívna (\texttt{PerspectiveCamera}, zorný uhol \ang{45}, blízka rovina 0{,}1,
+vzdialená 100), ovládaná doplnkom \texttt{OrbitControls} s~tlmením. Inšpekčná kamera a kamera
+obrázkov obchodu sú ortografické (\texttt{OrthographicCamera}), takže veľkosť objektu nezávisí od
+vzdialenosti.
+
+\paragraph{Vrhanie lúča (raycasting).}
+Výber objektu myšou prebieha v~troch krokoch. Poloha kurzora $(x, y)$ v~pixeloch sa prevedie do
+normalizovaných súradníc zariadenia (NDC) vzhľadom na obdĺžnik hlavného pohľadu
+$(l, t, w, h)$:
+\begin{equation}
+  x_\text{NDC} = \frac{2\,(x - l)}{w} - 1, \qquad y_\text{NDC} = -\frac{2\,(y - t)}{h} + 1 .
+\end{equation}
+\texttt{Raycaster.setFromCamera} z~nich vytvorí lúč $\mathbf{r}(s) = \mathbf{o} + s\,\mathbf{d}$
+z~kamery. Funkcia \texttt{intersectObjects} (rekurzívne cez potomkov) vráti priesečníky zoradené podľa
+vzdialenosti; prvý z~nich patrí objektu, ktorý je najbližšie ku kamere. Pri prenášaní dielu,
+nástroja alebo konektora sa namiesto objektov hľadá priesečník lúča s~vodorovnou rovinou
+$y = h$ (rovina $\mathbf{n}\cdot\mathbf{p} + c = 0$, $\mathbf{n} = (0,1,0)$, $c = -h$):
+\begin{equation}
+  s = -\frac{\mathbf{n}\cdot\mathbf{o} + c}{\mathbf{n}\cdot\mathbf{d}}, \qquad
+  \mathbf{p} = \mathbf{o} + s\,\mathbf{d} \quad (\mathbf{n}\cdot\mathbf{d} \neq 0,\ s \geq 0).
+\end{equation}
+Diel sa \enquote{prichytí} k~voľnému slotu, ak priesečník s~rovinou slotu leží v~obdĺžniku slotu
+zväčšenom o~0{,}25 jednotky; z~viacerých slotov vyhrá ten s~najmenšou vzdialenosťou
+$|\Delta x| + |\Delta z|$ (funkcia \texttt{snapTarget}).
+
+\paragraph{Svetlá a materiály.}
+Scénu osvetľuje ambientné svetlo, hemisférické svetlo (obloha a zem), dve smerové svetlá
+(\enquote{slnko} s~tieňom a doplnkové svetlo), stropný reflektor \texttt{SpotLight} (intenzita
+760~cd, uhol 0{,}36~rad, polotieň 0{,}5, útlm 2) a bodové svetlo \texttt{PointLight} v~závesnej lampe
+(360~cd, útlm 2). Intenzity sú vo fyzikálnych jednotkách Three.js (kandela), osvetlenie bodovým zdrojom
+klesá so štvorcom vzdialenosti. Všetky osvetlené povrchy používajú materiál \texttt{MeshStandardMaterial}
+(model PBR s~drsnosťou a kovovosťou). Modul \subor{lighting.js} vie celú scénu prepnúť na modely Basic,
+Lambert a Phong; pri Phongovom modeli sa lesklosť odvodí z~drsnosti $\rho$ ako
+\begin{equation}
+  \text{shininess} = 100\,(1 - \rho)^2 .
+\end{equation}
+
+\paragraph{Tiene.}
+Tiene vznikajú metódou tieňových máp \cite{williams}: scéna sa vykreslí z~pohľadu svetla do mapy
+hĺbky a pri kreslení z~kamery sa hĺbka bodu porovná s~mapou. Slnko má ortografickú tieňovú kameru
+pokrývajúcu stôl aj bočný stolík a mapu $4096 \times 4096$ bodov, reflektor mapu $2048 \times 2048$
+s~posunom (\emph{bias}) $-0{,}0004$ proti pruhovaniu. Typ filtrovania (Basic, PCF, VSM) sa prepína
+v~nastaveniach scény.
+
+\paragraph{Krivky.}
+Lety dielov, nástrojov, dráha inšpekčnej kamery aj tvar káblov sú krivky Catmull-Rom
+(\texttt{CatmullRomCurve3}) \cite{catmull}. Segment medzi bodmi $P_1$ a $P_2$ s~okolitými bodmi
+$P_0$, $P_3$ má v~uniformnej parametrizácii tvar
+\begin{equation}
+  P(u) = \tfrac12\bigl[\,2P_1 + (-P_0 + P_2)\,u + (2P_0 - 5P_1 + 4P_2 - P_3)\,u^2
+  + (-P_0 + 3P_1 - 3P_2 + P_3)\,u^3\,\bigr],\quad u \in \langle 0, 1\rangle .
+\end{equation}
+Three.js predvolene používa centripetálnu parametrizáciu ($\alpha = 0{,}5$), ktorá nevytvára slučky.
+Krivka prechádza všetkými riadiacimi bodmi, čo umožňuje zadať let ako štart, vrchol oblúka, bod nad
+cieľom a cieľ. Metódy \texttt{getPointAt} a \texttt{getTangentAt} používajú parameter úmerný dĺžke
+oblúka, takže rýchlosť pohybu neovplyvňuje rozloženie bodov. Kábel je \texttt{TubeGeometry}, teda
+rúrka s~konštantným polomerom vytiahnutá pozdĺž krivky.
+
+\paragraph{Animácia v~čase.}
+Všetky pohyby sú škálované časom snímky $\Delta t$ z~\texttt{THREE.Timer} (obmedzeným na 0{,}05~s,
+aby sa po prepnutí karty prehliadača nič neprestrelilo). Plynulé sledovanie cieľa (diel za kurzorom,
+nástroj, konektor) používa exponenciálne vyhladzovanie nezávislé od snímkovej frekvencie:
+\begin{equation}
+  \mathbf{x} \leftarrow \mathbf{x} + k\,(\mathbf{x}_\text{cieľ} - \mathbf{x}), \qquad k = 1 - e^{-16\,\Delta t} .
+\end{equation}
+Let dielu má priebeh $u = 1 - (1 - \tau)^3$ (spomalenie na konci), let nástroja
+$u = \tau^2(3 - 2\tau)$ (plynulý rozjazd aj dobeh), kde $\tau \in \langle 0, 1\rangle$ je uplynutý
+podiel času animácie.
+
+\paragraph{Viac kamier na jednom plátne.}
+Inšpekčná kamera sa kreslí do toho istého plátna ako hlavný pohľad. Pred každým vykreslením sa
+nastaví \texttt{setScissor} a \texttt{setViewport} na obdĺžnik HTML prvku, nad ktorým má obraz byť.
+WebGL meria os $y$ zdola, preto sa spodný okraj prepočíta ako $y_\text{GL} = H_\text{plátno} - b$, kde
+$b$ je spodný okraj prvku meraný zhora.
+
+\paragraph{Textúry.}
+Väčšina textúr (doska plošných spojov, štítky dielov, rebrá chladičov, steny izby, knihy, plagáty) sa
+kreslí raz na skryté 2D plátno a použije ako \texttt{CanvasTexture}. Náhodné detaily vytvára
+generátor pseudonáhodných čísel s~pevným semienkom, takže scéna vyzerá pri každom spustení rovnako.
+Ten istý obrázok slúži ako farebná mapa aj mapa nerovností (\emph{bump map}). Fotografické textúry
+podlahy, stola, skrinky a panorámy sa načítajú cez \texttt{TextureLoader} vo farebnom priestore sRGB,
+s~anizotropným filtrovaním a opakovaním (\texttt{RepeatWrapping}).
+
+\paragraph{Vlastný shader.}
+Pulzujúce krúžky (miesta skrutiek, pasty, páčky a konektorov) kreslí \texttt{ShaderMaterial}
+s~jedným kruhom (\texttt{CircleGeometry}). Fragmentový shader z~textúrovacích súradníc
+$\mathbf{v} \in \langle 0,1\rangle^2$ a spoločného pulzu $p \in \langle 0,1\rangle$ počíta
+\begin{equation}
+  r = 2\,\lVert \mathbf{v} - (0{,}5;\,0{,}5) \rVert,\quad
+  m = \operatorname{smoothstep}(0{,}70;\,0{,}74;\,r),\quad
+  \alpha = \operatorname{mix}(0{,}1 + 0{,}2p,\; 0{,}45 + 0{,}5p,\; m),
+\end{equation}
+čím vznikne jasný okraj s~priesvitným vnútrom. Efekt pod kurzorom mení farby materiálov dielu, ale
+\texttt{ShaderMaterial} vynecháva, takže krúžok si farbu zachová.
+
+\paragraph{Hmla.}
+Lineárna hmla (\texttt{THREE.Fog}) zmiešava farbu povrchu s~farbou hmly podľa vzdialenosti $d$ od
+kamery s~faktorom $f = (d_\text{far} - d)/(d_\text{far} - d_\text{near})$, predvolene
+$d_\text{near} = 30$, $d_\text{far} = 120$. Pozadie scény má farbu hmly, takže vzdialené časti splývajú
+s~pozadím.
+
+\paragraph{Vykreslenie mimo obrazovky.}
+Obrázky dielov v~obchode nie sú súbory. Modul \subor{thumbs.js} pri prvej potrebe vytvorí druhý,
+skrytý \texttt{WebGLRenderer} s~vlastnou scénou a svetlami, postaví model dielu, ortografickú kameru
+nasmeruje podľa druhu dielu a jej pohľadový objem prispôsobí obalovému kvádru modelu meranému
+v~súradniciach kamery. Výsledok sa uloží ako PNG (\texttt{toDataURL}) do vyrovnávacej pamäte.
+
+\paragraph{Zvuk.}
+Zvuky nie sú nahrávky: \subor{audio.js} ich skladá z~oscilátorov a filtrovaného bieleho šumu
+v~rozhraní Web Audio API. Každý zvuk tvorí niekoľko \enquote{hlasov} s~obálkou zosilnenia (rýchly nábeh,
+exponenciálny dozvuk). Kontext \texttt{AudioContext} vzniká až pri prvom kliknutí alebo stlačení
+klávesu, ako to vyžadujú prehliadače.
+
+\paragraph{Hodnotiaci model a hľadanie najlepšej zostavy.}
+Hodnotenie zostavy je bodový model so známymi maximami riadkov (časť~\ref{sec:hodnotenie}). Najlepšiu
+zostavu úrovne hľadá metóda vetiev a hraníc \cite{landdoig}: horná hranica skóre dvojice procesor
+a grafická karta umožňuje vynechať dvojice, ktoré nemôžu prekonať už nájdený výsledok
+(časť~\ref{sec:hladanie}).
+
+% ------------------------------------------------------------
+\subsection{Algoritmy, údajové štruktúry a globálne premenné}
+% ------------------------------------------------------------
+
+\subsubsection{Zdieľaný kontext \texttt{ctx}}
+Program nemá globálne premenné v~zmysle objektu \texttt{window} (jedinou výnimkou je
+\texttt{window.\_\_pcb = ctx}, ktorý sa nastaví len vo vývojovom režime pre testovacie skripty
+a pri zostavení sa odstráni). Stav, ktorý zdieľa viac modulov, je v~objekte \texttt{ctx} z~\subor{main.js}
+(tab.~\ref{tab:ctx}).
+
+\begin{xltabular}{\textwidth}{@{}P{0.27\textwidth}L@{}}
+\caption{Položky zdieľaného kontextu \texttt{ctx}}\label{tab:ctx}\\
+\toprule Položka & Význam \\ \midrule \endfirsthead
+\toprule Položka & Význam \\ \midrule \endhead
+\texttt{THREE, scene, camera, renderer, controls, viewport, gui} & knižnica, scéna, hlavná kamera, renderer, OrbitControls, prvok pohľadu, panel lil-gui \\
+\texttt{hemi, sun, fill, monitor, BOARD\_Y} & svetlá jadra, model monitora s~plátnom obrazovky, výška povrchu dosky \\
+\texttt{slots, slotById(id)} & pole slotov a hľadanie slotu podľa identifikátora \\
+\texttt{cables} & \texttt{\{ main, cpu, gpu, wall \}}: zapojené káble (zapisuje \subor{steps.js}) \\
+\texttt{getBuild()} & opis zostavy pre \subor{parts.js} (výpis~\ref{tab:build}) \\
+\texttt{mode, setMode(m)} & režim interakcie: \texttt{idle}, \texttt{carry} (diel v~ruke), \texttt{cable} (konektor v~ruke), \texttt{tool} (nástroj v~ruke), \texttt{busy} (animácia) \\
+\texttt{tool} & \texttt{'screwdriver'} alebo \texttt{'paste'} v~režime \texttt{tool} \\
+\texttt{pointerRay(e), clickables.add(…)} & lúč pod kurzorom; registrácia klikateľného 3D objektu \texttt{\{ object, onClick, tooltip, modes, enabled \}} \\
+\texttt{guards.install, guards.remove} & zoznamy stráži: funkcie, ktoré vrátia kľúč textu odmietnutia alebo \texttt{null} \\
+\texttt{actions} & \texttt{order, returnPart, check, power, reset, startLevel, restartLevel, giveUp, resetProgress, setMuted} \\
+\texttt{game} & len na čítanie: \texttt{spent, powered, level, budget, left, inventory(), steps(), progress()} \\
+\texttt{ui, audio, views} & rozhrania modulov \subor{ui.js}, \subor{audio.js}, \subor{views.js} \\
+\texttt{on(n, fn), emit(n, …)} & prihlásenie na udalosť a jej vyvolanie \\
+\texttt{render, mainViewRect, animateInstall} & háčiky, ktoré nahrádzajú \subor{views.js} (dva pohľady) a \subor{interaction.js} (let po krivke) \\
+\bottomrule
+\end{xltabular}
+
+\begin{table}[H]\centering\small
+\caption{Udalosti kontextu}\label{tab:udalosti}
+\begin{tabularx}{\textwidth}{@{}P{0.26\textwidth}LP{0.24\textwidth}@{}}
+\toprule Udalosť & Kedy vznikne & Odoberatelia \\ \midrule
+\texttt{update(dt, time)} & každá snímka & environment, lighting, camera, steps, interaction, views, screen \\
+\texttt{ordered(order)} & objednávka je zaplatená & lighting, ui \\
+\texttt{installed(slot)} & diel dosadol do slotu & steps, lighting, ui \\
+\texttt{removed(slot)} & diel opúšťa slot & steps, lighting, ui \\
+\texttt{buildChanged()} & zmena zostavy, príznakov alebo útraty & main, lighting, ui \\
+\texttt{power(on)} & zapnutie alebo vypnutie & steps, audio, screen, ui \\
+\texttt{reset()} & stôl sa vyprázdnil & steps, interaction, ui \\
+\texttt{hover(object)} & zmena klikateľného objektu pod kurzorom & interaction, steps \\
+\texttt{graded(report)} & hodnotenie (alebo doplnený najlepší výsledok) & screen \\
+\texttt{level(level)} & začiatok úrovne, \texttt{null} = návrat do ponuky & ui \\
+\texttt{inset(shown)} & zobrazenie alebo skrytie inšpekčnej kamery & ui \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsubsection{Katalóg dielov}
+Pole \texttt{CATALOG} v~\subor{parts.js} obsahuje 54 dielov skutočných výrobcov s~cenami z~konca roka
+2026 (tab.~\ref{tab:katalog}). Spoločné polia sú \texttt{id}, \texttt{type}, \texttt{brand},
+\texttt{name}, \texttt{short} (text na modeli) a \texttt{price} v~eurách. Zámerne obsahuje aj
+\enquote{pasce}: notebookové moduly SO-DIMM, disk 2,5" SATA a zdroj SFX, ktoré sa dajú kúpiť, ale do
+skrinky sa nezmestia, procesory bez integrovanej grafiky, boxové chladiče k~horúcim procesorom
+a zdroj bez 16-pinového konektora.
+
+\begin{table}[H]\centering\small
+\caption{Katalóg: počty dielov a polia podľa druhu}\label{tab:katalog}
+\begin{tabularx}{\textwidth}{@{}lcL@{}}
+\toprule Druh (\texttt{type}) & Počet & Ďalšie polia \\ \midrule
+\texttt{board} – základná doska & 7 & \texttt{socket} (AM4, AM5, LGA1700, LGA1851), \texttt{ram} (DDR4/DDR5), \texttt{chipset}, \texttt{color}, \texttt{form} (ATX, mATX) \\
+\texttt{cpu} – procesor & 12 & \texttt{socket}, \texttt{cores}, \texttt{threads}, \texttt{watts} (najvyšší príkon), \texttt{ghz}, \texttt{igpu}, \texttt{perf} (index výkonu, najrýchlejší = 100) \\
+\texttt{cooler} – chladič & 4 & \texttt{sockets} (zoznam), \texttt{tdp} (W, ktoré uchladí), \texttt{kind} (stock, tower) \\
+\texttt{ram} – pamäťový modul & 7 & \texttt{ram} (DDR4/DDR5), \texttt{gb}, \texttt{mhz}, \texttt{form} (DIMM, SO-DIMM) \\
+\texttt{ssd} – úložisko & 5 & \texttt{gb}, \texttt{gen} (generácia PCIe, 0 = SATA), \texttt{form} (M.2, 2.5") \\
+\texttt{gpu} – grafická karta & 12 & \texttt{watts}, \texttt{perf}, \texttt{vram}, \texttt{len}, \texttt{thick}, \texttt{fans}, \texttt{color}, \texttt{conn} (none, 8pin, 16pin) \\
+\texttt{psu} – zdroj & 7 & \texttt{watts}, \texttt{rating} (80 PLUS), \texttt{form} (ATX, SFX), \texttt{conn} (zoznam konektorov grafiky) \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Filtre obchodu (\texttt{FILTERS}) sa nevypisujú ručne: pre každý druh dielu sú dané len polia
+(napr. pri pamäti \texttt{ram, form, gb, mhz}) a ponúkané hodnoty sa zistia z~katalógu. Zdroje sa
+filtrujú podľa rozsahu výkonu (do 500~W, 550–800~W, 850–1000~W, nad 1000~W).
+
+\subsubsection{Sloty a opis zostavy}
+Miesta pre diely sú definované v~poli \texttt{SLOT\_DEFS} (\subor{main.js}, tab.~\ref{tab:sloty}).
+Slot má identifikátor, druh dielu, polohu a rozmer značky a môže vyžadovať iný obsadený slot
+(\texttt{requires}, \texttt{onTopOf}). Slot je voľný, ak je prázdny a všetky vyžadované sloty sú
+obsadené. Značka slotu (priesvitný kváder) je zelená, ak sa nesený diel do slotu fyzicky zmestí,
+a červená, ak nie.
+
+\begin{table}[H]\centering\small
+\caption{Sloty a počty skrutiek}\label{tab:sloty}
+\begin{tabularx}{\textwidth}{@{}llcL@{}}
+\toprule Slot & Druh & Skrutky & Podmienka \\ \midrule
+\texttt{board} & doska & 6 & – \\
+\texttt{cpu} & procesor & – & doska; otvorená páčka pätice (stráž v~\subor{steps.js}) \\
+\texttt{cooler} & chladič & 4 & doska a procesor pod ním; procesor zaistený páčkou \\
+\texttt{ram-a1}, \texttt{ram-a2}, \texttt{ram-b1}, \texttt{ram-b2} & pamäť & – & doska \\
+\texttt{ssd} & disk M.2 & 1 & doska \\
+\texttt{gpu} & grafická karta & 2 & doska \\
+\texttt{psu} & zdroj & 4 & – \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Počty skrutiek určujú body \texttt{userData.screws} modelov z~\subor{models.js}; konštanta
+\texttt{SCREWS} v~\subor{main.js} slúži len do chvíle, keď \subor{steps.js} zapíše skutočný počet.
+Opis zostavy, ktorý dostáva \subor{parts.js}, ukazuje výpis~\ref{tab:build}.
+
+\begin{lstlisting}[language=JavaScript, caption={Opis zostavy \texttt{getBuild()} (zjednodušene)}, label={tab:build}]
+{
+  board:  { part, screws, screwsNeeded } | null,
+  cpu:    { part, locked, paste } | null,
+  cooler: { part, screws, screwsNeeded } | null,
+  ram:    [{ part, slot: 'A1' | 'A2' | 'B1' | 'B2' }],
+  ssd, gpu: { part, screws, screwsNeeded } | null,
+  psu:    { part, screws, screwsNeeded, switchOn } | null,
+  cables: { main, cpu, gpu, wall },   // true = zapojený
+  spent,                              // EUR za kúpené a nevrátené diely
+  seconds,                            // čas montáže od prvej objednávky
+}
+\end{lstlisting}
+
+\subsubsection{Stav hry a režimy interakcie}
+Stav hry drží jadro v~niekoľkých premenných modulu \subor{main.js}: \texttt{items} (rozbalené diely:
+model, poloha na stolíku, kde sa diel nachádza), \texttt{delivery} (čakajúce objednávky a práve
+doručený balík), \texttt{clock} (čas montáže; počas chodu počítača stojí), \texttt{level},
+\texttt{ceiling} (najlepší dosiahnuteľný výsledok úrovne), \texttt{spent}, \texttt{powered}
+a \texttt{carry} (diel v~ruke). Každý kúpený kus má vlastné poradové číslo, podľa ktorého sa dá
+vrátiť. Funkcia \texttt{inventory()} vráti všetky kusy s~miestom \texttt{box}, \texttt{table},
+\texttt{hand} alebo \texttt{installed}.
+
+Kliknutia sa smerujú podľa režimu interakcie (obr.~\ref{obr:rezimy}). Každý klikateľný objekt uvádza
+režimy, v~ktorých reaguje (predvolene len \texttt{idle}), preto napríklad diel na stolíku nejde vziať,
+kým je v~ruke nástroj.
+
+\begin{figure}[H]\centering
+\begin{tikzpicture}[stav/.style={circle, draw=black!70, fill=blue!6, minimum size=1.5cm, font=\small\ttfamily},
+  >={Stealth[length=2mm]}, hrana/.style={->, black!70}]
+  \node[stav] (idle) at (0,0) {idle};
+  \node[stav] (carry) at (-5.6,2.2) {carry};
+  \node[stav] (busy) at (-5.6,-2.2) {busy};
+  \node[stav] (tool) at (5.6,2.2) {tool};
+  \node[stav] (cable) at (5.6,-2.2) {cable};
+  \draw[hrana] (idle.150) -- node[popis, above, sloped] {klik na diel} (carry.-10);
+  \draw[hrana] (carry.-35) -- node[popis, below, sloped] {Esc / položenie na stolík} (idle.175);
+  \draw[hrana] (carry) -- node[popis, left, align=right] {vloženie\\do slotu} (busy);
+  \draw[hrana] (idle.200) -- node[popis, above, sloped] {klik na balík} (busy.35);
+  \draw[hrana] (busy.10) -- node[popis, below, sloped] {koniec animácie} (idle.225);
+  \draw[hrana] (idle.30) -- node[popis, above, sloped] {klik na nástroj} (tool.190);
+  \draw[hrana] (tool.215) -- node[popis, below, sloped] {Esc / doska stola} (idle.5);
+  \draw[hrana] (idle.-20) -- node[popis, above, sloped] {klik na koncovku} (cable.145);
+  \draw[hrana] (cable.170) -- node[popis, below, sloped] {zapojenie / Esc} (idle.-45);
+  \draw[hrana] (tool) edge[loop right] node[popis, right, align=left] {skrutka,\\pasta} (tool);
+\end{tikzpicture}
+\caption{Režimy interakcie (\texttt{ctx.mode})}\label{obr:rezimy}
+\end{figure}
+
+Zoznam úloh (\texttt{steps()} v~\subor{main.js}) sa nepamätá, ale pri každom prekreslení sa odvodí zo
+zostavy: objednať, rozbaliť, doska a jej skrutky, otvoriť páčku, procesor, zaistiť páčku, pasta, chladič
+a jeho skrutky, pamäť, SSD a skrutka, grafická karta a skrutky, zdroj a skrutky, kábel 24-pin, kábel CPU,
+kábel grafiky, sieťový kábel, vypínač, tlačidlo napájania. SSD a grafická karta sa po prvej objednávke
+uvádzajú len vtedy, ak boli kúpené; kábel grafiky len pre kartu s~napájacím konektorom. Úloha, ktorú
+nemožno splniť (zdroj nemá konektor karty), je označená ako blokovaná a nápoveda ju preskočí.
+
+\subsubsection{Rozloženie dielov na stolíku}
+Rozbalené diely ležia na bočnom stolíku v~mriežke bez prekrývania (\texttt{findSpot}). Každý diel má
+pôdorys (obdĺžnik okolo počiatku modelu). Algoritmus prechádza kandidátske polohy po riadkoch s~krokom
+0{,}1 a pre každú spočíta cenu
+\begin{equation}
+  c = 1000 \sum_{o} S(R \cap R_o) + \lVert \mathbf{m}_R - \mathbf{p} \rVert ,
+\end{equation}
+kde $S(R \cap R_o)$ je plocha prekrytia s~už položeným dielom alebo tabletom (s~rezervou 0{,}15)
+a druhý člen je vzdialenosť stredu od bodu $\mathbf{p}$, kam hráč klikol (pri rozbaľovaní sa
+nepoužíva). Prvá poloha s~nulovou cenou sa prijme hneď, inak sa vyberie poloha s~najmenšou cenou.
+Diely sa pri rozbaľovaní ukladajú od najväčšieho.
+
+\subsubsection{Pravidlá fyzickej kompatibility}
+Funkcia \texttt{fitProblem(part, slot, build)} rozhodne, či sa diel dá do slotu vložiť
+(tab.~\ref{tab:fit}). Pravidlo, ktoré potrebuje dosku alebo procesor, nič nenamieta, kým tento diel
+chýba. Funkcia \texttt{cableProblem('gpu', build)} rovnako overí napájací kábel grafickej karty. Pri
+odmietnutí diel zostane v~ruke, \enquote{odrazí sa} od slotu (tlmená sínusoida) a zobrazí sa dôvod.
+
+\begin{table}[H]\centering\small
+\caption{Pravidlá \texttt{FIT\_RULES} a \texttt{cableProblem}}\label{tab:fit}
+\begin{tabularx}{\textwidth}{@{}lL@{}}
+\toprule Diel & Odmietne sa, ak \\ \midrule
+procesor & \texttt{cpu.socket} $\neq$ \texttt{board.socket} \\
+chladič & pätica dosky (alebo procesora) nie je v~\texttt{cooler.sockets} \\
+pamäť & \texttt{form} $\neq$ DIMM, alebo \texttt{ram.ram} $\neq$ \texttt{board.ram} \\
+SSD & \texttt{form} $\neq$ M.2 (skrinka nemá pozíciu pre 2,5" disk) \\
+zdroj & \texttt{form} $\neq$ ATX \\
+kábel grafiky & karta nemá konektor (\texttt{conn = none}), alebo zdroj nemá konektor typu \texttt{gpu.conn} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Okrem toho jadro a \subor{steps.js} registrujú stráže v~\texttt{ctx.guards}: pri zapnutom počítači
+sa nič nevkladá ani nevyberá, procesor ide len do otvorenej pätice, chladič len na zaistený procesor,
+zaistený procesor ani priskrutkovaný diel nejde vybrať a diel, na ktorom je osadený iný diel
+(\texttt{requires}, \texttt{onTopOf}), sa vyberá až po ňom.
+
+\subsubsection{Kontrola zostavy}
+Funkcia \texttt{checkBuild(build)} prejde dosku a procesor, chladič, pamäť, grafiku, úložisko,
+zdroj s~káblami a vypínačom a skrutky. Každý nález má úroveň \texttt{ok}, \texttt{warn} alebo
+\texttt{error}, kľúč textu a parametre. Zostava je spustiteľná (\texttt{passed}), ak neobsahuje
+žiadnu chybu. Sloty s~chybou dostanú v~scéne červený obrys (\texttt{Box3Helper}). Výkon zdroja sa
+posudzuje podľa odhadu spotreby
+\begin{equation}
+  P_\text{odber} = 75 + P_\text{cpu} + P_\text{gpu}\ \text{[W]},\qquad
+  P_\text{potrebné} = 50 \left\lceil \frac{1{,}3\, P_\text{odber}}{50} \right\rceil\ \text{[W]},
+\end{equation}
+kde 75~W pripadá na dosku, pamäť, disky a ventilátory a koeficient 1{,}3 predstavuje 30\,\% rezervu.
+Zdroj pod $P_\text{odber}$ je chyba, zdroj pod $P_\text{potrebné}$ upozornenie. Karta nad 75~W
+(toľko dodá slot PCIe) potrebuje vlastný kábel. Pamäť je v~dvojkanálovom režime, ak sú obsadené oba
+kanály A aj B; pri dvoch moduloch výrobca dosky odporúča sloty A2 a B2.
+
+\subsubsection{Hodnotenie zostavy}\label{sec:hodnotenie}
+Funkcia \texttt{gradeBuild(build, level)} vráti riadky hodnotenia \texttt{\{ key, params, points, max \}},
+ich súčet ako skóre, písmenovú známku a verdikt s~triedou počítača. Body každého riadku sa
+zaokrúhlia a orežú do intervalu $\langle 0, \text{max}\rangle$. Kód obsahuje dve váhy riadkov: pre
+úroveň a pre voľnú hru bez rozpočtu; hra v~súčasnej verzii vždy hodnotí v~úrovni
+(tab.~\ref{tab:riadky}).
+
+\begin{table}[H]\centering\small
+\caption{Riadky hodnotenia a ich maximá}\label{tab:riadky}
+\begin{tabularx}{\textwidth}{@{}lccL@{}}
+\toprule Riadok & Úroveň & Voľná hra & Výpočet \\ \midrule
+Výkon & 40 & – & hry 30 + pamäť 5 + úložisko 5 \\
+Kompatibilita & 10 & 20 & $\max - 5 \cdot$ počet chýb kontroly \\
+Vyváženosť CPU a GPU & 5 & 15 & rov.~(\ref{eq:balance}) \\
+Zdroj & 10 & 10 & veľkosť zdroja voči $P_\text{potrebné}$ \\
+Chladenie & 10 & 10 & rov.~(\ref{eq:cooling}) \\
+Pamäť & 5 & 10 & usporiadanie modulov (vo voľnej hre aj množstvo) \\
+Úložisko & 5 & 5 & kapacita a rozhranie \\
+Montáž & 10 & 15 & rov.~(\ref{eq:assembly}) \\
+Pomer cena/výkon & – & 10 & FPS na 1000~€ \\
+Čas montáže & 5 & 5 & rov.~(\ref{eq:time}) \\ \midrule
+Spolu & 100 & 100 & \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\paragraph{Odhad výkonu v~hrách.} Procesor dokáže pripraviť $2{,}2\,\pi_\text{cpu}$ snímok za sekundu,
+grafická karta nakresliť $k_r\,\pi_\text{gpu}$, kde $\pi$ je index výkonu dielu a
+$k_{1080p} = 3$, $k_{1440p} = 2{,}1$, $k_{4K} = 1{,}2$. Výsledok obmedzuje pomalší z~nich:
+\begin{equation}
+  \text{FPS}_r = \min\bigl(2{,}2\,\pi_\text{cpu},\; k_r\,\pi_\text{gpu}\bigr).
+\end{equation}
+Trieda počítača je najvyššie rozlíšenie, v~ktorom karta sama dá aspoň 60~FPS (4K, 1440p, 1080p);
+karta pod touto hranicou určuje lacný herný počítač, bez karty ide o~kancelársky počítač.
+
+\paragraph{Výkon (40 bodov, len v~úrovni).} Body za hry sú
+$\operatorname{round}\bigl(30 \cdot \frac13 \sum_r \min(1, \text{FPS}_r / F_r)\bigr)$, kde plný počet
+dáva $F_{1080p} = 220$, $F_{1440p} = 200$, $F_{4K} = 120$~FPS. Pamäť dáva 5/3/2/1 body od 64/32/16/8~GB,
+úložisko 5/3/1 bod od 2000/1000/500~GB. Počítač, ktorý sa nespustí, má výkon 0.
+
+\paragraph{Vyváženosť.} Nech $f_c = 2{,}2\,\pi_\text{cpu}$. Brzdenie karty procesorom a predimenzovanie
+procesora sú
+\begin{equation}\label{eq:balance}
+\begin{gathered}
+  b = \operatorname{clamp}\Bigl(1 - \frac{f_c}{2{,}1\,\pi_\text{gpu}}\Bigr),\qquad
+  o = \operatorname{clamp}\Bigl(1 - \frac{3\,\pi_\text{gpu}}{f_c}\Bigr),\\
+  \text{body} = \max \cdot \min\Bigl(1 - \operatorname{clamp}\bigl(\tfrac{b}{0{,}4}\bigr),\;
+  1 - 0{,}6\operatorname{clamp}\bigl(\tfrac{o - 0{,}35}{0{,}5}\bigr)\Bigr),
+\end{gathered}
+\end{equation}
+kde $\operatorname{clamp}$ orezáva do $\langle 0, 1\rangle$. Bez karty s~integrovanou grafikou je plný
+počet, bez karty aj integrovanej grafiky 0.
+
+\paragraph{Zdroj (10).} Slabší než odber 0, bez rezervy 5. Inak sa zistí, o~koľko veľkostí
+z~ponuky zdrojov ATX (450, 650, 750, 850, 1000, 1200~W) je zdroj väčší než najmenší vyhovujúci:
+0 alebo 1 veľkosť 10 bodov, 2 veľkosti 7 bodov, viac 4 body.
+
+\paragraph{Chladenie (10).} Pomer uchladeného a vydávaného tepla:
+\begin{equation}\label{eq:cooling}
+  \text{body} = 10 \operatorname{clamp}\Bigl(\frac{\text{TDP}_\text{chl}/P_\text{cpu} - 0{,}5}{0{,}5}\Bigr),
+\end{equation}
+bez teplovodivej pasty len 20\,\% z~toho.
+
+\paragraph{Pamäť a úložisko.} Usporiadanie: dvojkanálový režim v~A2 + B2 alebo štyri moduly 6,
+iné dvojkanálové sloty 5, tri moduly 3, jeden kanál 1; v~úrovni sa prepočíta na 5 bodov
+($5 \cdot u/6$). Vo voľnej hre sa pripočíta množstvo (32~GB 4, 16~GB 3, 8~GB 1). Úložisko:
+(1~TB a viac 3, inak 2) + (PCIe 4.0 a novšie 2, inak 1).
+
+\paragraph{Montáž.} Podiel zaskrutkovaných skrutiek $s/S$ a podiel splnených ostatných krokov $k/K$
+(páčka, pasta, 24-pin, CPU 8-pin, sieťový kábel, vypínač a kábel grafiky, ak karta nad 75~W):
+\begin{equation}\label{eq:assembly}
+  \text{body} = 0{,}4 \max \frac{s}{S} + 0{,}6 \max \frac{k}{K}.
+\end{equation}
+
+\paragraph{Čas montáže (5).} Počíta sa od prvej objednávky, počas chodu počítača stojí:
+\begin{equation}\label{eq:time}
+  \text{body} = 5 - \Bigl\lceil \frac{\max(0,\ t - 600)}{180} \Bigr\rceil \quad (t \text{ v~sekundách}).
+\end{equation}
+
+\paragraph{Skóre a známka.} Skóre je súčet riadkov; počítač, ktorý sa nespustí, dostane najviše
+40 bodov. Známky: A+ od 95, A od 90, A$-$ od 86, B+ od 82, B od 78, B$-$ od 74, C+ od 70, C od 66,
+C$-$ od 62, D+ od 58, D od 54, D$-$ od 50, inak F. Rozpočet úrovne nie je súčasťou vzorca; obmedzuje
+len to, čo sa dá kúpiť, a preto každá úroveň má iné najlepšie možné skóre.
+
+\subsubsection{Hľadanie najlepšej zostavy úrovne}\label{sec:hladanie}
+Modul \subor{levels.js} pre každú úroveň nájde zostavu s~najvyšším skóre, ktorú možno kúpiť za jej
+rozpočet, pri dokonalej montáži v~časovom limite. Uvažuje každú kombináciu dosky, procesora
+s~rovnakou päticou, chladiča s~úchytom pre päticu, 1, 2 alebo 4 rovnakých modulov pamäte typu dosky,
+disku M.2, grafickej karty alebo integrovanej grafiky a zdroja ATX. Diely, ktoré sa nikam
+nezmestia, vylúči \texttt{fitProblem}. Zostava musí prejsť kontrolou (napr. dostatočný zdroj
+s~konektorom karty); pri rovnakom skóre vyhrá lacnejšia.
+
+Úplné prehľadávanie by hodnotilo mnoho tisíc zostáv. Hranicu dáva funkcia \texttt{gradeLimit(cpu, gpu)}
+z~\subor{parts.js}: najviac bodov, ktoré môže dosiahnuť \emph{ľubovoľná} zostava s~danou dvojicou, je
+100 mínus to, čo dvojica sama stratí v~bodoch za hry a vo vyváženosti (ostatné riadky môžu byť plné):
+\begin{equation}
+  L(\text{cpu}, \text{gpu}) = 100 - \bigl(30 - H(\text{cpu}, \text{gpu})\bigr) - \bigl(5 - V(\text{cpu}, \text{gpu})\bigr),
+\end{equation}
+kde $H$ sú body za hry a $V$ body vyváženosti. Dvojice sa prechádzajú od najvyššej hranice
+(algoritmus~\ref{alg:hladanie}); keď hranica klesne pod najlepšie nájdené skóre, žiadna ďalšia dvojica
+ho už nemôže prekonať a hľadanie končí. Dvojica, ktorá ho môže len vyrovnať, sa skúša len s~nižšou
+cenou, než má doterajšia najlepšia zostava.
+
+\begin{algorithm}[H]
+\caption{Hľadanie najlepšej zostavy (\texttt{search} v~\subor{levels.js})}\label{alg:hladanie}
+\begin{algorithmic}[1]
+\Function{Hľadaj}{úroveň}
+  \State $\mathit{best} \gets (\text{skóre} = -1)$
+  \State $D \gets$ dvojice (cpu, gpu alebo integrovaná grafika) s~hranicou $L$, zoradené zostupne podľa $L$
+  \For{$(\text{cpu}, \text{gpu}, L) \in D$}
+    \If{$L < \mathit{best}.\text{skóre}$} \textbf{ukonči cyklus} \EndIf
+    \For{dosku, chladič a pamäť vhodné k~cpu, s~cenou $\le$ rozpočet}
+      \State $\mathit{peniaze} \gets$ ak $L > \mathit{best}.\text{skóre}$ potom rozpočet, inak $\mathit{best}.\text{cena} - 1$
+      \For{SSD a zdroj, ktoré sa ešte zmestia do $\mathit{peniaze}$}
+        \State $z \gets$ dokonale zmontovaná zostava; $(s, \text{známka}) \gets$ \Call{gradeBuild}{$z$, úroveň}
+        \If{$z$ je lepšia než $\mathit{best}$ a prejde kontrolou}
+          \State $\mathit{best} \gets z$
+        \EndIf
+      \EndFor
+    \EndFor
+  \EndFor
+  \State \Return $\mathit{best}$ (alebo prázdny výsledok so skóre 0, ak nič nevyhovuje)
+\EndFunction
+\end{algorithmic}
+\end{algorithm}
+
+Výsledok sa pre každú úroveň vypočíta raz a uloží do mapy \texttt{results}. Asynchrónna verzia
+\texttt{bestScore} pred výpočtom prenechá prehliadaču jeden krok (\texttt{scheduler.yield}, inak
+\texttt{setTimeout}), takže sa medzitým vykreslí úvodná ponuka. V~Node.js na vývojovom počítači trvá
+hľadanie pre jednu úroveň približne 60 až 200~ms. Výsledky aktuálneho katalógu ukazuje
+tab.~\ref{tab:urovne}.
+
+\begin{table}[H]\centering\small
+\caption{Úrovne a najlepšie dosiahnuteľné výsledky}\label{tab:urovne}
+\begin{tabularx}{\textwidth}{@{}clrcrL@{}}
+\toprule Úr. & Názov & Rozpočet & Skóre & Cena & Najlepšia zostava \\ \midrule
+1 & Základná zostava & 700~€ & 67 (C) & 670~€ & B550M, Ryzen 5 5600, Wraith, 2× DDR4 8~GB, NV3 1~TB, RTX 3050, 450~W \\
+2 & Nižšia trieda & 1000~€ & 76 (B$-$) & 930~€ & B550M, Ryzen 5 5600, Wraith, 2× DDR4 16~GB, NV3 1~TB, RTX 5060, 450~W \\
+3 & Stredná trieda & 1500~€ & 83 (B+) & 1455~€ & B550M, Ryzen 7 5700X, Wraith, 2× DDR4 16~GB, NV3 1~TB, RX 9070 XT, 650~W \\
+4 & Vyššia trieda & 3500~€ & 91 (A) & 3015~€ & B760 DDR4, Core i5-14600K, Freezer 36, 4× DDR4 16~GB, 990 Pro 2~TB, RTX 5080, 850~W \\
+5 & Vysnívaný stroj & 7200~€ & 100 (A+) & 6999~€ & B650, Ryzen 7 9850X3D, Freezer 36, 4× DDR5 16~GB, 990 Pro 2~TB, RTX 5090, 1200~W \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsubsection{Hlavná slučka}
+\texttt{renderer.setAnimationLoop} volá v~každej snímke v~tomto poradí: aktualizáciu časovača,
+časované animácie jadra (\texttt{tween}), pohyb neseného dielu, pulzovanie obrazovky tabletu, stav
+napájania (ventilátory, LED, odložené otvorenie hodnotenia), udalosť \texttt{update} pre moduly,
+\texttt{controls.update()} a \texttt{ctx.render()}. Moduly sa inicializujú v~poradí audio, ui,
+environment, lighting, camera, steps, interaction, views, screen; v~tom istom poradí dostávajú aj
+udalosti.
+
+Po kliknutí na tlačidlo napájania jadro spustí kontrolu. Ak neprejde, LED napájania a ladiaca LED
+dosky blikajú 2{,}5~s a otvorí sa okno kontroly. Ak prejde, roztočia sa ventilátory, LED pásy menia
+farbu medzi bielou a ľadovo modrou, \subor{screen.js} zobrazí test POST, úvodnú obrazovku a prehľad
+systému a o~5~s neskôr jadro otvorí okno hodnotenia. Lepšie skóre než doterajšie sa uloží do
+\texttt{localStorage}.
+
+\subsubsection{Trvalé údaje}
+Program nepracuje so súbormi; jediným trvalým úložiskom je \texttt{localStorage} prehliadača
+(tab.~\ref{tab:storage}). Zápis a čítanie výsledkov úrovní sú obalené v~\texttt{try/catch}, takže
+prehliadač bez úložiska (napr. niektoré súkromné režimy) výsledky len zabudne.
+
+\begin{table}[H]\centering\small
+\caption{Kľúče v~\texttt{localStorage}}\label{tab:storage}
+\begin{tabularx}{\textwidth}{@{}llL@{}}
+\toprule Kľúč & Modul & Obsah \\ \midrule
+\texttt{pcb-progress} & main.js & JSON \texttt{\{ "<id úrovne>": \{ "score": n, "grade": "B-" \} \}} \\
+\texttt{pcb-lang} & i18n.js & \texttt{en} alebo \texttt{sk} \\
+\texttt{pcb-muted} & audio.js & \texttt{1} = zvuk vypnutý, \texttt{0} = zapnutý \\
+\texttt{pcb-ui-legend}, \texttt{pcb-ui-tasks} & ui.js & \texttt{0} = panel ovládania / úloh skrytý, \texttt{1} = zobrazený \\
+\texttt{pcb-ui-windows} & ui.js & JSON polôh presunutých okien \texttt{\{ "shop": \{ "x", "y" \}, … \}} \\
+\texttt{pcb-view-inset} & views.js & \texttt{0} = inšpekčná kamera skrytá, \texttt{1} = zobrazená \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+% ------------------------------------------------------------
+\subsection{Popis modulov}\label{sec:moduly}
+% ------------------------------------------------------------
+Každý zdrojový súbor začína hlavičkou s~názvom programu a modulu, opisom, autorom a verziou. Funkcie
+majú nad sebou komentár s~opisom a vstupmi (\texttt{in:}) a výstupmi (\texttt{out:}). Obrázok~\ref{obr:zavislosti}
+zobrazuje, ktoré moduly ktoré importujú; tabuľka~\ref{tab:subory} v~kapitole~\ref{sec:preklad} uvádza ich
+rozsah a verzie.
+
+\begin{figure}[H]\centering
+\begin{tikzpicture}[>={Stealth[length=1.8mm]}, imp/.style={->, black!55},
+  m/.style={modul, font=\scriptsize\ttfamily, minimum width=1.75cm, inner xsep=2pt, minimum height=1.7em},
+  l/.style={m, fill=green!8}]
+  \node[m, fill=blue!14] (main) at (0,0) {main.js};
+  \foreach \n/\x in {ui/-6.9, steps/-4.6, interaction/-2.3, lighting/0, camera/2.3, views/4.6, screen/6.9}
+    \node[m] (\n) at (\x,-1.7) {\n.js};
+  \node[m] (audio) at (6.9,0) {audio.js};
+  \node[l] (levels) at (-6.9,-3.4) {levels.js};
+  \node[m] (thumbs) at (-4.6,-3.4) {thumbs.js};
+  \node[m] (models) at (-2.3,-3.4) {models.js};
+  \node[m] (env) at (0.6,-3.4) {environment.js};
+  \node[l] (parts) at (4.6,-3.4) {parts.js};
+  \node[l] (i18n) at (0.6,-5.0) {i18n.js};
+  \node[kniznica, font=\scriptsize\sffamily, minimum height=1.7em] (three) at (-4.6,-5.0) {three (+ doplnky)};
+  \foreach \n in {ui, steps, interaction, lighting, camera, views, screen} \draw[imp] (main) -- (\n);
+  \draw[imp] (main) -- (audio);
+  \draw[imp] (ui) -- (levels);
+  \draw[imp, dashed] (ui) -- node[popis, right, pos=0.45] {dynamicky} (thumbs);
+  \draw[imp] (ui.south east) -- (parts.north west);
+  \draw[imp] (levels.south) |- ($(parts.south)+(0,-0.45)$) -- (parts.south);
+  \draw[imp] (thumbs) -- (models);
+  \draw[imp] (steps) -- (models);
+  \draw[imp] (steps) -- (env);
+  \draw[imp] (steps.south east) -- (parts.north west);
+  \draw[imp] (interaction) -- (env);
+  \draw[imp] (lighting) -- (env);
+  \draw[imp] (camera) -- (env);
+  \draw[imp] (screen) -- (parts);
+  \draw[imp] (models) -- (three);
+  \draw[imp] (thumbs) -- (three);
+  \draw[imp] (env) -- (i18n);
+  \draw[imp] (env.south west) -- (three.east);
+  \draw[imp] (parts) -- (i18n);
+\end{tikzpicture}
+\caption{Závislosti modulov (šípka = \texttt{import}). Pre prehľadnosť nie sú zakreslené importy
+  \texttt{main.js} z~\texttt{parts}, \texttt{levels}, \texttt{models}, \texttt{environment}, \texttt{three}
+  a importy \texttt{i18n.js} z~modulov s~textami. Zelené moduly neobsahujú grafiku.}
+\label{obr:zavislosti}
+\end{figure}
+
+V~nasledujúcich podkapitolách sú pri každom module uvedené jeho verejné (exportované) funkcie.
+Funkcie, ktoré modul vloží do kontextu, sú uvedené s~predponou \texttt{ctx.}.
+
+\newcommand{\modul}[3]{\subsubsection{\texorpdfstring{\subor{#1}}{#1}}\textbf{Účel:} #2\par\textbf{Používa:} #3\par}
+\newenvironment{funkcie}{\par\small\tabularx{\textwidth}{@{}P{0.36\textwidth}L@{}}\toprule Funkcia & Vstup $\rightarrow$ výstup, opis \\ \midrule}{\bottomrule\endtabularx\par}
+
+\modul{main.js}{jadro hry. Vytvorí renderer (antialiasing, tiene PCF), scénu, hlavnú kameru s~OrbitControls,
+hemisférické a dve smerové svetlá, stôl, skrinku s~tlačidlom napájania, monitor, bočný stolík s~tabletom
+a sloty. Riadi úrovne a rozpočet, objednávku, doručenie a rozbalenie balíka, prenášanie, vkladanie
+a vyberanie dielov, vrátenie dielov, zapnutie, kontrolu, hodnotenie a uloženie výsledku. Obsahuje
+jediný raycaster pre celú scénu a hlavnú slučku.}{three, OrbitControls, lil-gui, i18n, parts, levels, models, audio, ui,
+environment, lighting, camera, steps, interaction, views, screen.}
+Modul nič neexportuje; jeho rozhraním je objekt \texttt{ctx}. Najdôležitejšie vnútorné funkcie:
+\begin{funkcie}
+\texttt{getBuild()} & $\rightarrow$ opis zostavy (výpis~\ref{tab:build}) \\
+\texttt{steps()} & $\rightarrow$ zoznam úloh \texttt{[\{ key, params, done, blocked? \}]} \\
+\texttt{orderParts(order)} & \texttt{[\{ part, qty \}]} $\rightarrow$ \texttt{true}, ak je objednávka v~rámci rozpočtu prijatá; pošle balík \\
+\texttt{deliverNext(), openBox(), removeBox()} & pád balíka na stolík, otvorenie klapiek a let dielov, odstránenie prázdneho balíka \\
+\texttt{findSpot(item, near?)} & $\rightarrow$ \texttt{Vector3} voľné miesto na stolíku \\
+\texttt{pickUp(item), install(item, slot), putOnTable(item, near?), takeOut(slot)} & prenášanie dielu; \texttt{install} overí \texttt{fitProblem} a stráže \\
+\texttt{snapTarget(ray), updateCarry(dt)} & prichytenie k~slotu, sledovanie kurzora \\
+\texttt{returnPart(id)} & číslo kusu $\rightarrow$ \texttt{true}, ak bol diel vrátený za plnú cenu \\
+\texttt{check(), togglePower(), showGrade()} & kontrola s~červenými obrysmi, zapnutie alebo vypnutie, okno hodnotenia \\
+\texttt{startLevel(id), restartLevel(), giveUp()} & vstup do úrovne, reštart, návrat do ponuky \\
+\texttt{progress(), saveProgress(r), resetProgress()} & čítanie, zápis a vymazanie \texttt{pcb-progress} \\
+\texttt{pointerRay(e), pickClickable(e)} & lúč pod kurzorom (\texttt{null} nad oknom UI), najbližší aktívny klikateľný objekt \\
+\end{funkcie}
+
+\modul{parts.js}{katalóg dielov, filtre obchodu, pravidlá fyzickej kompatibility, kontrola a hodnotenie
+zostavy. Bez DOM a Three.js.}{i18n.}
+\begin{funkcie}
+\texttt{CATALOG, CATEGORIES, FILTERS} & údaje katalógu, poradie kategórií, filtre obchodu \\
+\texttt{partSpec(part)} & $\rightarrow$ jednoriadkový opis parametrov v~aktuálnom jazyku \\
+\texttt{matchesFilter(part, field, value)} & $\rightarrow$ \texttt{true}, ak diel vyhovuje voľbe filtra \\
+\texttt{fitProblem(part, slot, build)} & $\rightarrow$ \texttt{\{ key, params \}} dôvod odmietnutia alebo \texttt{null} \\
+\texttt{cableProblem(kind, build)} & $\rightarrow$ dôvod, prečo kábel nejde zapojiť, alebo \texttt{null} \\
+\texttt{powerNeed(cpu, gpu)} & $\rightarrow$ \texttt{\{ draw, need \}} vo W \\
+\texttt{memoryState(sticks, board)} & $\rightarrow$ \texttt{\{ mode, gb, where, wrong \}} režim pamäte \\
+\texttt{gameFps(cpu, gpu, res)} & $\rightarrow$ odhad FPS v~rozlíšení \\
+\texttt{checkBuild(build)} & $\rightarrow$ \texttt{\{ items, bad, passed \}} \\
+\texttt{gradeBuild(build, level?)} & $\rightarrow$ \texttt{\{ score, grade, rows, verdict \}} \\
+\texttt{gradeLimit(cpu, gpu)} & $\rightarrow$ horná hranica skóre dvojice \\
+\texttt{sizeText(gb), fullName(part)} & pomocné texty \\
+\end{funkcie}
+
+\modul{levels.js}{päť úrovní a hľadanie najlepšej zostavy rozpočtu. Bez DOM a Three.js.}{i18n, parts.}
+\begin{funkcie}
+\texttt{LEVELS} & \texttt{[\{ id, nameKey, briefKey, budget \}]} \\
+\texttt{bestScoreSync(level)} & $\rightarrow$ \texttt{\{ score, grade, price, parts \}}, výsledok sa ukladá \\
+\texttt{bestScore(level)} & to isté ako \texttt{Promise}, až po kroku prehliadača \\
+\end{funkcie}
+
+\modul{models.js}{procedurálne modely: stôl, skrinka, monitor s~plátnom obrazovky, káble, všetky diely
+katalógu, skrutka, kvapka pasty, konektory, balík, bočný stolík, predlžovačka, zásuvka, tablet;
+načítanie nástrojov z~OBJ + MTL (pri chybe náhradný model z~primitív).}{three, OBJLoader, MTLLoader.}
+\begin{funkcie}
+\texttt{makePart(part)} & diel katalógu $\rightarrow$ \texttt{Group} s~\texttt{userData} (skrutky, porty, páčka, vypínač, LED) \\
+\texttt{makeCase(), makeDesk(), makeSideTable(w, d), makeMonitor(a), makeTablet(), makeDeliveryBox()} & modely scény; \texttt{makeDeliveryBox} vracia \texttt{\{ group, setOpen(k) \}} \\
+\texttt{makeCable(points, color), makePlug(kind), makeScrew(), makePaste()} & prvky montáže \\
+\texttt{makePowerStrip(), makeWallOutlet(), makeFan(r, color, label)} & predlžovačka, zásuvka, ventilátor \\
+\texttt{labelTexture(text, opts)} & $\rightarrow$ \texttt{CanvasTexture} s~nápisom \\
+\texttt{textureCheckpoint(part)} & $\rightarrow$ \texttt{release()}: uvoľní textúry nakreslené len pre jeden obrázok obchodu \\
+\texttt{loadTools()} & $\rightarrow$ \texttt{Promise<\{ screwdriver, pasteTube \}>} \\
+\end{funkcie}
+
+\modul{steps.js}{ručné kroky montáže: nástroje (skrutkovač, pasta) a ich fronta úloh, krúžky so shaderom,
+skrutky, páčka pätice, pasta, káble ako \texttt{TubeGeometry} po krivke, vypínač zdroja, predlžovačka
+a sieťový kábel do zásuvky. Registruje stráže vkladania a vyberania.}{three, i18n, parts, environment, models.}
+\begin{funkcie}
+\texttt{initSteps(ctx)} & prihlási sa na \texttt{installed, removed, reset, power, hover, update}; zapisuje \texttt{ctx.cables}, \texttt{ctx.tool} a príznaky slotov (\texttt{screws, leverOpen, locked, paste, switchOn}) \\
+\end{funkcie}
+
+\modul{interaction.js}{efekt pod kurzorom (žiara a mierne zväčšenie dielu) a let dielov po krivke
+Catmull-Rom pri vkladaní, rozbaľovaní a odkladaní.}{i18n, environment.}
+\begin{funkcie}
+\texttt{initInteraction(ctx)} & nahradí \texttt{ctx.animateInstall(mesh, to, done, turnTo?)}; priečinok GUI \enquote{Interakcia} \\
+\end{funkcie}
+
+\modul{lighting.js}{ambientné svetlo, stropný reflektor s~tieňom, závesná lampa s~bodovým svetlom,
+pomocné objekty svetiel, prepínanie typu tieňovej mapy a modelu materiálu.}{i18n, environment.}
+\begin{funkcie}
+\texttt{initLighting(ctx)} & priečinky GUI \enquote{Svetlá} a \enquote{Materiály}; pri udalostiach zostavy prepne materiály nových modelov \\
+\end{funkcie}
+
+\modul{environment.js}{izba okolo stola: podlaha, steny s~obkladom kresleným na plátno, strop,
+nábytok a doplnky (police, knihy, nástenka, hodiny s~reálnym časom, koberce, stolička, rastliny…),
+panoráma oblohy, lineárna hmla, obrazové textúry.}{three, i18n.}
+\begin{funkcie}
+\texttt{ROOM, OUTLET} & rozmery izby, poloha zásuvky \\
+\texttt{guiLabel(item, key)} & pomenuje priečinok alebo ovládač lil-gui a premenuje ho pri zmene jazyka \\
+\texttt{initEnvironment(ctx)} & postaví izbu, načíta textúry, priečinok GUI \enquote{Prostredie} \\
+\end{funkcie}
+
+\modul{camera.js}{pohyb hlavnej kamery navyše k~OrbitControls: klávesy W A S D a šípky a ťahanie
+so stlačeným kolieskom posúvajú pohľad po pôdoryse; rýchlosť je škálovaná časom snímky a kamera
+neopustí izbu.}{environment.}
+\begin{funkcie}
+\texttt{initCamera(ctx)} & obmedzenia cieľa a kamery, pohyb v~udalosti \texttt{update} \\
+\end{funkcie}
+
+\modul{views.js}{inšpekčná kamera: ortografická kamera zhora alebo na uzavretej dráhe okolo skrinky,
+kreslená do vloženého okna pomocou scissor a viewport, \texttt{CameraHelper}, trieda
+\texttt{MinMaxGUIHelper} a priečinok GUI \enquote{Kamery}.}{i18n.}
+\begin{funkcie}
+\texttt{initViews(ctx)} & nahradí \texttt{ctx.render} a \texttt{ctx.mainViewRect}; nastaví \texttt{ctx.views = \{ insetShown(), setInset(on) \}}; vyvoláva \texttt{inset} \\
+\end{funkcie}
+
+\modul{screen.js}{obraz monitora kreslený 2D plátnom: \enquote{Žiadny signál}, test POST s~nájdenými
+dielmi, úvodná obrazovka, prehľad systému s~dlaždicou pre každý diel, odhadom FPS a hodnotením;
+počítač bez disku sa zastaví na \enquote{Nenašlo sa zavádzacie zariadenie}.}{i18n, parts.}
+\begin{funkcie}
+\texttt{initScreen(ctx)} & reaguje na \texttt{power}, \texttt{graded}, \texttt{update}; prekreslí \texttt{ctx.monitor.texture} \\
+\end{funkcie}
+
+\modul{thumbs.js}{obrázky dielov pre obchod vykreslené mimo obrazovky. Načíta sa dynamicky až pri prvej
+potrebe (\texttt{import.meta.glob}), preto ho Vite zostaví ako samostatný súbor.}{three, models.}
+\begin{funkcie}
+\texttt{partThumbnail(part, size = 160)} & $\rightarrow$ dátová URL obrázka PNG s~priehľadným pozadím (ukladá sa) \\
+\end{funkcie}
+
+\modul{ui.js}{celé HTML rozhranie: úvodná ponuka s~úrovňami, ponuka nastavení (ozubené koliesko),
+riadok rozpočtu, presúvateľné okná (obchod s~vrátením dielov, kontrola, hodnotenie), hlásenia (toasty),
+nápoveda, ľavý stĺpec panelov (úlohy, legenda ovládania, miesto pre inšpekčnú kameru, štítky skrytých
+panelov), popis pod kurzorom, dialóg O~hre a potvrdzovacie dialógy.}{i18n, parts, levels; dynamicky thumbs.}
+\begin{funkcie}
+\texttt{initUI(ctx)} & $\rightarrow$ \texttt{\{ toast(text, level), setHint(text), showCheck(result), showGrade(report), setPowered(on), refresh(), showTooltip(text, x, y), openShop(), showMenu(), insetHost \}} \\
+\end{funkcie}
+
+\modul{audio.js}{syntetizované zvuky (Web Audio): kliknutie, zacvaknutie, páčka, skrutka, pasta, dopad,
+vzatie do ruky, položenie, šum letu, kábel, vypínač, chyba, pokladnica, pípnutie POST a hukot ventilátorov
+počas chodu.}{nič (len rozhrania prehliadača).}
+\begin{funkcie}
+\texttt{initAudio(ctx)} & $\rightarrow$ \texttt{\{ play(name), setMuted(b), muted \}}; nastaví \texttt{ctx.actions.setMuted} \\
+\end{funkcie}
+
+\modul{i18n.js}{prepínanie jazyka (angličtina, slovenčina) a texty.}{nič.}
+\begin{funkcie}
+\texttt{addMessages(dict)} & \texttt{\{ en: \{…\}, sk: \{…\} \}} – registrácia textov \\
+\texttt{t(key, params)} & $\rightarrow$ text v~aktuálnom jazyku, \texttt{\{meno\}} nahradí z~\texttt{params}; inak angličtina, inak kľúč \\
+\texttt{getLang(), setLang(lang), onLangChange(fn)} & aktuálny jazyk, prepnutie (uloží \texttt{pcb-lang}), odber zmien \\
+\end{funkcie}
+
+Súbor \subor{css/style.css} určuje vzhľad rozhrania (tmavé polopriehľadné panely, rozmiestnenie
+v~okne, prispôsobenie malým oknám). Súbor \subor{index.html} obsahuje len kontajner pohľadu
+a odkaz na štýly a hlavný modul.
+
+% ============================================================
+\section{Preklad programu}\label{sec:preklad}
+% ============================================================
+JavaScript sa neprekladá do strojového kódu; \enquote{prekladom} sa tu rozumie zostavenie statickej
+webovej stránky nástrojom Vite (spojenie modulov, minifikácia, kópia súborov z~\subor{public/}).
+
+\subsection{Zoznam zdrojových textov}
+\begin{table}[H]\centering\small
+\caption{Zdrojové texty (stav vetvy \texttt{upgrade}, verzia \verzia)}\label{tab:subory}
+\begin{tabularx}{\textwidth}{@{}lrcL@{}}
+\toprule Súbor & Riadky & Verzia & Obsah \\ \midrule
+\texttt{index.html} & 17 & – & stránka s~kontajnerom 3D pohľadu \\
+\texttt{css/style.css} & 867 & 3.4 & vzhľad rozhrania \\
+\texttt{js/main.js} & 1\,344 & 3.5 & jadro hry \\
+\texttt{js/models.js} & 1\,500 & 3.3 & procedurálne modely \\
+\texttt{js/ui.js} & 1\,421 & 3.5 & HTML rozhranie \\
+\texttt{js/steps.js} & 1\,160 & 3.5 & ručné kroky montáže \\
+\texttt{js/environment.js} & 1\,088 & 3.1 & izba, textúry, hmla \\
+\texttt{js/parts.js} & 907 & 3.5 & katalóg, pravidlá, kontrola, hodnotenie \\
+\texttt{js/screen.js} & 587 & 3.5 & obraz monitora \\
+\texttt{js/lighting.js} & 248 & 3.1 & svetlá a materiály \\
+\texttt{js/audio.js} & 230 & 3.4 & zvuky \\
+\texttt{js/views.js} & 229 & 3.5 & inšpekčná kamera \\
+\texttt{js/interaction.js} & 216 & 3.1 & efekt pod kurzorom, lety \\
+\texttt{js/levels.js} & 177 & 3.5 & úrovne, hľadanie najlepšej zostavy \\
+\texttt{js/camera.js} & 126 & 3.4 & pohyb kamery \\
+\texttt{js/thumbs.js} & 117 & 3.1 & obrázky obchodu \\
+\texttt{js/i18n.js} & 40 & 3.0 & jazyky \\
+\texttt{public/texture/} & – & – & \texttt{floor.jpg}, \texttt{room.jpg} (panoráma), \texttt{wood.png}, \texttt{carbon.png} \\
+\texttt{public/models/tools/} & – & – & \texttt{screwdriver.obj/.mtl}, \texttt{paste.obj/.mtl} \\
+\texttt{package.json}, \texttt{pnpm-lock.yaml} & – & – & závislosti a skripty, uzamknuté verzie \\
+\texttt{Dockerfile}, \texttt{.dockerignore} & – & – & obraz Docker (zostavenie a nginx) \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Zdrojové texty sú súčasťou odovzdaného balíka (príloha~A).
+
+\subsection{Požiadavky na technické prostriedky pri preklade}
+Postačuje bežný osobný počítač s~operačným systémom, na ktorom beží Node.js, a s~prehliadačom
+s~podporou WebGL 2 na skúšanie. Priečinok \subor{node\_modules} po inštalácii závislostí zaberá približne
+64~MB, zostavená stránka (\subor{dist/}) približne 2~MB. Pri prvej inštalácii a pri zostavení obrazu
+Docker je potrebné pripojenie na internet (stiahnutie balíkov a základných obrazov).
+
+\subsection{Požiadavky na programové prostriedky pri preklade}
+\begin{itemize}
+  \item Node.js verzie 20.19 a vyššej alebo 22.12 a vyššej (požiadavka Vite 8); vývoj prebiehal na
+    Node.js 24 (24.14.0), obraz Docker používa \texttt{node:24-alpine}.
+  \item Správca balíkov pnpm (vývoj aj obraz Docker: 11.18.0). Závislosti sú uzamknuté v~súbore
+    \subor{pnpm-lock.yaml}: \texttt{three} 0.186.1 (vrátane doplnkov OrbitControls, OBJLoader,
+    MTLLoader a lil-gui), \texttt{vite} 8.3.4.
+  \item Voliteľne Docker (vývoj: Docker 29.7) na zostavenie obrazu so serverom nginx.
+  \item Na preklad týchto príručiek TeX Live s~programom \texttt{lualatex} a \texttt{latexmk}.
+  \item Ľubovoľný textový editor; projekt nevyžaduje konkrétne vývojové prostredie.
+\end{itemize}
+
+\subsection{Vlastný preklad}
+Všetky príkazy sa spúšťajú v~koreňovom priečinku projektu (pri \subor{package.json}).
+
+\begin{enumerate}
+  \item \textbf{Inštalácia závislostí:} \texttt{pnpm install}. Stiahne balíky podľa
+    \subor{pnpm-lock.yaml} do \subor{node\_modules/}.
+  \item \textbf{Vývojový server:} \texttt{pnpm dev} spustí \texttt{vite --port 5173 --open}. Server
+    vypíše adresu \url{http://localhost:5173/} a otvorí ju v~prehliadači; zmeny zdrojových textov sa
+    prejavia hneď (HMR). Ak je port obsadený, Vite použije nasledujúci voľný port a vypíše ho.
+    Vo vývojovom režime je \texttt{import.meta.env.DEV} pravdivé a kontext je dostupný ako
+    \texttt{window.\_\_pcb} pre testovacie skripty.
+  \item \textbf{Zostavenie:} \texttt{pnpm build} spustí \texttt{vite build}. Výsledok je v~priečinku
+    \subor{dist/}: \subor{index.html}, v~\subor{dist/assets/} minifikovaný JavaScript s~hašom v~názve
+    (hlavný súbor a samostatný súbor modulu \subor{thumbs.js}) a štýly, ďalej kópia \subor{public/}.
+    Stránka sa odkazuje na koreň servera (\texttt{base: '/'}), preto sa musí poskytovať cez HTTP server
+    z~koreňa, nie otvoriť ako súbor.
+  \item \textbf{Náhľad zostavenia:} \texttt{pnpm preview} (\texttt{vite preview}) poskytne
+    \subor{dist/} na adrese \url{http://localhost:4173/}.
+  \item \textbf{Obraz Docker:} \texttt{docker build -t pc-builder-3d .} Viacstupňový
+    \subor{Dockerfile}: prvý stupeň (\texttt{node:24-alpine}) nainštaluje pnpm 11.18.0, závislosti
+    s~\texttt{--frozen-lockfile} a spustí \texttt{pnpm build}; druhý stupeň (\texttt{nginx:1.29-alpine})
+    skopíruje \subor{dist/} do \subor{/usr/share/nginx/html}. Spustenie:
+    \texttt{docker run --rm -p 8080:80 pc-builder-3d} a stránka je na \url{http://localhost:8080/}.
+    Súbor \subor{.dockerignore} vynecháva \subor{.git}, \subor{node\_modules}, \subor{dist} a \subor{work}.
+\end{enumerate}
+
+Príručky sa prekladajú v~priečinku \subor{docs/} príkazmi
+\begin{lstlisting}[language={}, frame=none, backgroundcolor={}]
+latexmk -jobname=Pouzivatelska_prirucka pouzivatelska-prirucka.tex
+latexmk -jobname=Systemova_prirucka systemova-prirucka.tex
+\end{lstlisting}
+Súbor \subor{docs/latexmkrc} nastaví \texttt{lualatex} a pomocné súbory prekladu ukladá do
+\subor{work/tex/}, ktorý git ignoruje.
+
+% ============================================================
+\section{Nadväznosť na iné programové produkty}
+% ============================================================
+\begin{table}[H]\centering\small
+\caption{Použité knižnice a rozhrania}\label{tab:nadvaznost}
+\begin{tabularx}{\textwidth}{@{}P{0.25\textwidth}L@{}}
+\toprule Produkt & Použitie \\ \midrule
+Three.js 0.186.1 \cite{threejs} & scéna, kamery, svetlá, materiály, geometrie, tiene, krivky, \texttt{Raycaster}, \texttt{Timer}, \texttt{ShaderMaterial}, \texttt{CanvasTexture}, \texttt{TextureLoader}; doplnky \texttt{OrbitControls}, \texttt{OBJLoader}, \texttt{MTLLoader} \\
+lil-gui (súčasť doplnkov Three.js) \cite{lilgui} & panel \enquote{Nastavenia scény} s~priečinkami Prostredie, Svetlá, Materiály, Interakcia, Kamery \\
+Vite 8.3.4 \cite{vite} & vývojový server, zostavenie, \texttt{import.meta.env}, \texttt{import.meta.glob} (oddelený súbor pre \subor{thumbs.js}) \\
+pnpm \cite{pnpm} & správa závislostí \\
+Docker, nginx \cite{docker, nginx} & viacstupňový obraz: zostavenie v~Node.js, poskytovanie stránky serverom nginx \\
+WebGL 2 \cite{mdnwebgl} & kreslenie (cez Three.js) \\
+Canvas 2D API \cite{mdncanvas} & procedurálne textúry, obraz monitora \\
+Web Audio API \cite{mdnaudio} & syntéza zvukov \\
+Web Storage (\texttt{localStorage}) \cite{mdnstorage} & výsledky úrovní a nastavenia \\
+\texttt{Intl} (ECMAScript) & formát meny \texttt{Intl.NumberFormat}, slovenské tvary množného čísla \texttt{Intl.PluralRules} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Vzťah k~témam cvičení}
+Tabuľka~\ref{tab:cvicenia} priraďuje časti programu k~témam cvičení predmetu \cite{pg05, pg06, pg07,
+pg08, pg11}. Témy cvičení 9 a 10 (import modelov a pohyb po krivke, tiene a hmla) sú uvedené podľa
+študentského balíka cvičenia~11, ktorý ich riešenia obsahuje.
+
+\begin{xltabular}{\textwidth}{@{}P{0.25\textwidth}LP{0.17\textwidth}@{}}
+\caption{Témy cvičení a ich použitie v~projekte}\label{tab:cvicenia}\\
+\toprule Cvičenie & Použitie v~projekte & Modul \\ \midrule \endfirsthead
+\toprule Cvičenie & Použitie v~projekte & Modul \\ \midrule \endhead
+C05 – scéna, renderer, objekty, OrbitControls, skybox & scéna, renderer, perspektívna kamera, modely z~primitív, OrbitControls s~tlmením a obmedzeniami; namiesto kocky skyboxu guľa s~panorámou & main, models, environment \\
+C06 – klávesnica, ovládanie v~čase & pohyb pohľadu W A S D a šípkami škálovaný časom snímky (\texttt{THREE.Timer}); vlastná množina stlačených klávesov namiesto THREEx.KeyboardState & camera, main \\
+C07 – intersekcia kurzora & prevod na NDC, \texttt{Raycaster}, výber najbližšieho objektu, zvýraznenie pod kurzorom a obnova farby, popis pod kurzorom & main, interaction \\
+C08 – svetlá a materiály & ambientné, hemisférické, smerové, reflektorové a bodové svetlo; prepínanie Basic, Lambert, Phong, Standard; drsnosť a kovovosť & lighting \\
+C09 – import a pohyb po krivke & nástroje z~OBJ + MTL; lety dielov a nástrojov, dráha inšpekčnej kamery po \texttt{CatmullRomCurve3} & models, interaction, steps, views \\
+C10 – tiene a hmla & tieňové mapy slnka a reflektora, typy Basic, PCF, VSM; lineárna hmla & main, lighting, environment \\
+C11 – viac kamier, GUI & scissor a viewport, ortografická inšpekčná kamera, \texttt{CameraHelper}, \texttt{MinMaxGUIHelper}, lil-gui & views \\
+\midrule
+Nad rámec cvičení & \texttt{ShaderMaterial} krúžkov; druhý renderer mimo obrazovky na obrázky obchodu; \texttt{CanvasTexture} a 2D plátno (textúry, monitor); \texttt{TubeGeometry} káblov; \texttt{ExtrudeGeometry}; syntéza zvuku Web Audio; dva jazyky; hodnotiaci model a hľadanie najlepšej zostavy; obraz Docker & steps, thumbs, models, screen, audio, i18n, parts, levels \\
+\bottomrule
+\end{xltabular}
+
+% ============================================================
+\section{Zhodnotenie riešenia}
+% ============================================================
+\subsection{Čo je hotové}
+Hra je hrateľná od výberu úrovne po hodnotenie vo všetkých piatich úrovniach, v~angličtine aj
+slovenčine. Obsahuje 54 dielov, fyzické pravidlá kompatibility s~vysvetlením odmietnutia, ručnú montáž
+so skrutkami, páčkou, pastou, káblami a vypínačom, kontrolu zostavy, obraz monitora, hodnotenie
+s~najlepším možným výsledkom úrovne, vrátenie dielov a ukladanie najlepších výsledkov. Program sa dá
+spustiť z~vývojového servera, ako statická stránka aj v~kontajneri Docker.
+
+\subsection{Obmedzenia riešenia}
+\begin{itemize}
+  \item Výkon zostavy je zjednodušený odhad z~indexov výkonu dielov (\texttt{perf}), nie meranie
+    v~skutočných hrách. Ceny a parametre dielov sú pevné, zapísané v~zdrojovom texte.
+  \item Skrinka je jedna (ATX, bez pozície pre 2,5" disky), doska má jeden slot M.2 a štyri sloty
+    pamäte; ventilátory skrinky, ďalšie disky a rozširujúce karty hra nemá.
+  \item Rozpracovaná zostava sa neukladá: po obnovení stránky sa úroveň začína odznova. Ukladá sa len
+    najlepšie skóre a známka úrovne, nie samotná zostava.
+  \item Výsledky sú uložené v~prehliadači (\texttt{localStorage}); iný prehliadač alebo profil ich nevidí.
+  \item Ovládanie je navrhnuté pre myš a klávesnicu. Hra potrebuje WebGL 2; ak ho prehliadač nemá,
+    Three.js nevytvorí kontext a 3D pohľad sa nezobrazí.
+  \item Hodnotenie \enquote{voľnej hry} (bez rozpočtu, s~riadkom pomer cena/výkon) je v~\subor{parts.js}
+    implementované, ale rozhranie ho v~tejto verzii nepoužíva.
+  \item Program nemá automatické testy.
+\end{itemize}
+
+\subsection{Možnosti ďalšieho vývoja}
+\begin{itemize}
+  \item Ukladanie rozpracovanej zostavy a jej obnovenie po načítaní stránky.
+  \item Voľná hra bez rozpočtu s~už pripraveným hodnotením \enquote{voľnej hry}.
+  \item Viac skriniek (rôzne formáty, pozície pre disky), ventilátory skrinky a ich prúdenie vzduchu,
+    viac slotov M.2.
+  \item Načítanie katalógu zo súboru JSON, aby sa ceny dali meniť bez úpravy kódu.
+  \item Prehľad výsledkov s~uloženou najlepšou zostavou a porovnaním s~optimom úrovne.
+  \item Automatické testy čistej logiky (\subor{parts.js}, \subor{levels.js}) v~Node.js.
+\end{itemize}
+
+% ============================================================
+\section*{Zoznam použitej literatúry}
+\addcontentsline{toc}{section}{Zoznam použitej literatúry}
+% ============================================================
+Odkazy sú uvedené podľa normy STN ISO 690.
+
+\renewcommand{\refname}{}
+\vspace{-2.5em}
+\begin{thebibliography}{99}\small
+\bibitem{pg05} SOBOTA, Branislav, Marián HUDÁK a Timotej SOBOTA. \emph{Three.js – úvod, tvorba scény
+  a vkladanie objektov}: PG cvičenie 5 [prezentácia]. Košice: KPI FEI TU v~Košiciach, 2026.
+\bibitem{pg06} SOBOTA, Branislav, Marián HUDÁK a Timotej SOBOTA. \emph{Three.js – spracovávanie
+  vstupných periférnych zariadení, ovládanie objektov v~čase}: PG cvičenie 6 [prezentácia]. Košice:
+  KPI FEI TU v~Košiciach, 2026.
+\bibitem{pg07} SOBOTA, Branislav, Marián HUDÁK, Timotej SOBOTA a Damian CHMURA. \emph{Three.js –
+  Intersekcia kurzora}: PG cvičenie 7 [prezentácia]. Košice: KPI FEI TU v~Košiciach, 2026.
+\bibitem{pg08} SOBOTA, Branislav, Marián HUDÁK a Timotej SOBOTA. \emph{Three.js – osvetľovanie,
+  svetelné zdroje, materiály}: PG cvičenie 8 [prezentácia]. Košice: KPI FEI TU v~Košiciach, 2026.
+\bibitem{pg11} MATTOVÁ, Miriama, Branislav SOBOTA a Timotej SOBOTA. \emph{Three.js – viac-kamerové
+  zobrazovanie a jednoduché GUI}: PG cvičenie 11 [prezentácia]. Košice: KPI FEI TU v~Košiciach, 2026.
+\bibitem{pg04} SOBOTA, Branislav, Marián HUDÁK a Timotej SOBOTA. \emph{WebGL – projekcie, nastavenie
+  kamery, textúrovanie a osvetľovanie}: PG cvičenie 4 [prezentácia]. Košice: KPI FEI TU v~Košiciach, 2025.
+\bibitem{pg04p} SOBOTA, Branislav. \emph{Transformácie v~počítačovej grafike}: PG prednáška 4
+  [prezentácia]. Košice: KPI FEI TU v~Košiciach, 2026.
+\bibitem{threejs} THREE.JS AUTHORS. \emph{three.js docs} [online]. 2026 [cit. 2026-12-03].
+  Dostupné na: \url{https://threejs.org/docs/}
+\bibitem{threemanual} THREE.JS AUTHORS. \emph{three.js manual} [online]. 2026 [cit. 2026-12-03].
+  Dostupné na: \url{https://threejs.org/manual/}
+\bibitem{lilgui} ALWAYS, George. \emph{lil-gui} [online]. 2026 [cit. 2026-12-03].
+  Dostupné na: \url{https://lil-gui.georgealways.com/}
+\bibitem{vite} VITE CONTRIBUTORS. \emph{Vite: Getting Started} [online]. 2026 [cit. 2026-12-03].
+  Dostupné na: \url{https://vite.dev/guide/}
+\bibitem{pnpm} PNPM CONTRIBUTORS. \emph{pnpm: Motivation} [online]. 2026 [cit. 2026-12-03].
+  Dostupné na: \url{https://pnpm.io/motivation}
+\bibitem{docker} DOCKER, INC. \emph{Multi-stage builds} [online]. 2026 [cit. 2026-12-03].
+  Dostupné na: \url{https://docs.docker.com/build/building/multi-stage/}
+\bibitem{nginx} DOCKER, INC. \emph{nginx – Official Image} [online]. Docker Hub, 2026 [cit. 2026-12-03].
+  Dostupné na: \url{https://hub.docker.com/_/nginx}
+\bibitem{mdnwebgl} MOZILLA. \emph{WebGL2RenderingContext}. In: \emph{MDN Web Docs} [online]. 2026
+  [cit. 2026-12-03]. Dostupné na: \url{https://developer.mozilla.org/en-US/docs/Web/API/WebGL2RenderingContext}
+\bibitem{mdncanvas} MOZILLA. \emph{Canvas API}. In: \emph{MDN Web Docs} [online]. 2026 [cit. 2026-12-03].
+  Dostupné na: \url{https://developer.mozilla.org/en-US/docs/Web/API/Canvas_API}
+\bibitem{mdnaudio} MOZILLA. \emph{Web Audio API}. In: \emph{MDN Web Docs} [online]. 2026 [cit. 2026-12-03].
+  Dostupné na: \url{https://developer.mozilla.org/en-US/docs/Web/API/Web_Audio_API}
+\bibitem{mdnstorage} MOZILLA. \emph{Window: localStorage property}. In: \emph{MDN Web Docs} [online].
+  2026 [cit. 2026-12-03]. Dostupné na: \url{https://developer.mozilla.org/en-US/docs/Web/API/Window/localStorage}
+\bibitem{catmull} CATMULL, Edwin a Raphael ROM. A class of local interpolating splines. In: BARNHILL,
+  Robert E. a Richard F. RIESENFELD, ed. \emph{Computer Aided Geometric Design}. New York: Academic Press,
+  1974, s.~317–326.
+\bibitem{williams} WILLIAMS, Lance. Casting curved shadows on curved surfaces. \emph{ACM SIGGRAPH
+  Computer Graphics}. 1978, roč.~12, č.~3, s.~270–274.
+\bibitem{landdoig} LAND, Ailsa H. a Alison G. DOIG. An automatic method of solving discrete programming
+  problems. \emph{Econometrica}. 1960, roč.~28, č.~3, s.~497–520.
+\end{thebibliography}
+
+% ============================================================
+\section*{Zoznam príloh}
+\addcontentsline{toc}{section}{Zoznam príloh}
+% ============================================================
+Prílohy sú súčasťou odovzdaného balíka (nie sú vytlačené v~tomto dokumente):
+
+\begin{description}[leftmargin=2.2cm, style=nextline]
+  \item[Príloha A] Zdrojové texty: \subor{index.html}, \subor{css/style.css}, \subor{js/*.js} (15 modulov
+    podľa tab.~\ref{tab:subory}), statické súbory \subor{public/}, \subor{package.json},
+    \subor{pnpm-lock.yaml}, \subor{Dockerfile}, \subor{.dockerignore}, \subor{README.md}.
+  \item[Príloha B] Používateľská príručka: \subor{docs/Pouzivatelska\_prirucka.pdf}.
+  \item[Príloha C] Zdrojové texty príručiek: \subor{docs/*.tex}, \subor{docs/latexmkrc}, obrázky
+    \subor{docs/img/}.
+\end{description}
+
+\end{document}

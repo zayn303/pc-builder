@@ -1,0 +1,149 @@
+% ============================================================
+% PC Builder 3D – spoločná preambula a titulná strana oboch príručiek
+% Používa sa v pouzivatelska-prirucka.tex a systemova-prirucka.tex
+% (\input{spolocne}). Preklad: lualatex (pozri README.md, časť Documentation).
+% ============================================================
+
+% ---------- Údaje projektu: meníte ich len tu ----------
+\newcommand{\projekt}{PC Builder 3D}
+\newcommand{\predmet}{Počítačová grafika}
+\newcommand{\skolskyrok}{2026/2027}
+\newcommand{\ucitel}{doc. Ing. Branislav Sobota, PhD.}  % meno cvičiaceho (učiteľa)
+\newcommand{\autor}{Andrii Kolomiiets}
+\newcommand{\verzia}{3.5}
+
+% ---------- Jazyk, písmo, strana ----------
+\usepackage[slovak]{babel}
+\usepackage{fontspec}
+\setmainfont{TeX Gyre Pagella}
+\setsansfont{TeX Gyre Heros}
+\setmonofont{DejaVu Sans Mono}[Scale=0.84]
+\usepackage[a4paper, top=2.5cm, bottom=2.5cm, left=2.5cm, right=2.3cm, headheight=14pt]{geometry}
+\usepackage{microtype}
+\usepackage{csquotes}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{0.55em plus 0.2em}
+\linespread{1.05}
+\setlength{\emergencystretch}{3em}
+
+% ---------- Tabuľky, obrázky, zoznamy ----------
+\usepackage{graphicx}
+\graphicspath{{img/}}
+\usepackage{booktabs, tabularx, longtable, xltabular, array, multirow}
+\usepackage[table]{xcolor}
+\usepackage{enumitem}
+\setlist{itemsep=0.15em, topsep=0.3em}
+\usepackage[font=small, labelfont=bf, skip=6pt]{caption}
+\usepackage{float}
+\usepackage{amsmath, amssymb}
+\usepackage{siunitx}
+\sisetup{output-decimal-marker={,}, group-separator={\,}, group-minimum-digits=4}
+\newcolumntype{L}{>{\raggedright\arraybackslash}X}
+\newcolumntype{P}[1]{>{\raggedright\arraybackslash}p{#1}}
+\renewcommand{\arraystretch}{1.15}
+
+% ---------- Nadpisy ----------
+\usepackage{titlesec}
+\titleformat{\section}{\Large\bfseries\sffamily}{\thesection}{0.7em}{}
+\titleformat{\subsection}{\large\bfseries\sffamily}{\thesubsection}{0.7em}{}
+\titleformat{\subsubsection}{\normalsize\bfseries\sffamily}{\thesubsubsection}{0.7em}{}
+\titlespacing*{\section}{0pt}{1.4em}{0.6em}
+\titlespacing*{\subsection}{0pt}{1.1em}{0.4em}
+\titlespacing*{\subsubsection}{0pt}{0.9em}{0.3em}
+\setcounter{secnumdepth}{3}
+\setcounter{tocdepth}{3}
+
+% ---------- Zdrojový kód ----------
+\usepackage{listings}
+\lstdefinelanguage{JavaScript}{
+  morekeywords={const, let, var, function, return, if, else, for, of, in, new, export, import, from,
+    async, await, class, this, null, true, false, continue, break, yield, throw, try, catch},
+  sensitive=true,
+  morecomment=[l]{//}, morecomment=[s]{/*}{*/},
+  morestring=[b]', morestring=[b]", morestring=[b]`,
+}
+\lstset{
+  basicstyle=\ttfamily\small, keywordstyle=\bfseries\color{blue!50!black},
+  commentstyle=\itshape\color{black!55}, stringstyle=\color{green!35!black},
+  columns=fullflexible, keepspaces=true, breaklines=true, frame=single, rulecolor=\color{black!25},
+  backgroundcolor=\color{black!3}, xleftmargin=4pt, xrightmargin=4pt, aboveskip=0.6em, belowskip=0.4em,
+  showstringspaces=false, upquote=true, tabsize=2, captionpos=b,
+  literate={–}{{--}}1 {→}{{$\rightarrow$}}1 {×}{{$\times$}}1 {·}{{$\cdot$}}1
+    {á}{{á}}1 {ä}{{ä}}1 {č}{{č}}1 {ď}{{ď}}1 {é}{{é}}1 {í}{{í}}1 {ĺ}{{ĺ}}1 {ľ}{{ľ}}1 {ň}{{ň}}1
+    {ó}{{ó}}1 {ô}{{ô}}1 {ŕ}{{ŕ}}1 {š}{{š}}1 {ť}{{ť}}1 {ú}{{ú}}1 {ý}{{ý}}1 {ž}{{ž}}1
+    {Č}{{Č}}1 {Š}{{Š}}1 {Ž}{{Ž}}1,
+}
+\renewcommand{\lstlistingname}{Výpis}
+\renewcommand{\lstlistlistingname}{Zoznam výpisov}
+
+% ---------- Diagramy ----------
+\usepackage{tikz}
+\usetikzlibrary{positioning, arrows.meta, shapes.geometric, shapes.misc, fit, calc, backgrounds, babel}
+\tikzset{
+  okno/.style={draw=black!70, fill=blue!6, rounded corners=2pt, align=center, font=\small\sffamily,
+    minimum height=2.2em, inner xsep=5pt},
+  dialog/.style={okno, fill=orange!10, dashed},
+  modul/.style={draw=black!70, fill=blue!6, rounded corners=2pt, align=center, font=\small\ttfamily,
+    minimum height=2em, minimum width=6.4em, inner xsep=4pt},
+  logika/.style={modul, fill=green!8},
+  kniznica/.style={modul, fill=black!6, font=\small\sffamily},
+  sipka/.style={-{Stealth[length=2.2mm]}, black!70},
+  popis/.style={font=\scriptsize\sffamily, fill=white, inner sep=1pt, text=black!75},
+}
+
+% ---------- Hlavička, päta, odkazy ----------
+\usepackage{fancyhdr}
+\usepackage[hidelinks, unicode, bookmarksnumbered]{hyperref}
+\usepackage{url}
+\urlstyle{same}
+
+% Pomocné makrá textu
+\newcommand{\btn}[1]{\textsf{\textbf{#1}}}            % tlačidlo alebo položka rozhrania
+\newcommand{\kl}[1]{\fbox{\footnotesize\sffamily #1}}  % klávesa
+\newcommand{\subor}[1]{\texttt{#1}}                     % súbor, priečinok, kľúč
+\newcommand{\hlasenie}[1]{\enquote{\textit{#1}}}        % text hlásenia hry
+\newcommand{\param}[1]{$\langle$\textsf{\small #1}$\rangle$}  % údaj, ktorý hra dopĺňa
+
+% Obrázok s popisom. #1 – súbor v img/, #2 – šírka (podiel \textwidth), #3 – popis, #4 – návestie
+\newcommand{\obrazok}[4]{%
+  \begin{figure}[H]\centering
+    \includegraphics[width=#2\textwidth]{#1}
+    \caption{#3}\label{#4}
+  \end{figure}}
+
+% ---------- Titulná strana podľa vzoru z pokynov ----------
+% #1 – druh príručky, napr. Používateľská príručka
+\newcommand{\titulnastrana}[1]{%
+  \begin{titlepage}
+    \centering\sffamily
+    {\large Katedra počítačov a informatiky\par
+     Fakulta elektrotechniky a informatiky\par
+     Technická univerzita v~Košiciach\par}
+    \vspace*{0.30\textheight}
+    {\fontsize{30}{36}\selectfont\bfseries \projekt\par}
+    \vspace{0.5em}
+    {\Large \predmet\par}
+    \vspace{3.5em}
+    {\LARGE #1\par}
+    \vfill
+    \begin{minipage}[t]{0.58\textwidth}\raggedright
+      \begin{tabular}{@{}ll@{}}
+        Šk. rok:      & \skolskyrok \\
+        Meno učiteľa: & \ucitel \\
+      \end{tabular}
+    \end{minipage}\hfill
+    \begin{minipage}[t]{0.38\textwidth}\raggedleft
+      \begin{tabular}{@{}rl@{}}
+        Autor: & \autor \\
+      \end{tabular}
+    \end{minipage}
+  \end{titlepage}}
+
+% Hlavička a päta: názov projektu a príručky, číslo strany (každá príručka má vlastné číslovanie)
+\newcommand{\nastavhlavicku}[1]{%
+  \pagestyle{fancy}\fancyhf{}
+  \fancyhead[L]{\small\sffamily \projekt}
+  \fancyhead[R]{\small\sffamily #1}
+  \fancyfoot[C]{\small\sffamily \thepage}
+  \renewcommand{\headrulewidth}{0.4pt}
+  \fancypagestyle{plain}{\fancyhf{}\fancyfoot[C]{\small\sffamily \thepage}\renewcommand{\headrulewidth}{0pt}}}

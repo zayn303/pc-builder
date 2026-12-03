@@ -1,0 +1,707 @@
+% ============================================================
+% PC Builder 3D – Používateľská príručka
+% Preklad (v priečinku docs/):  latexmk -jobname=Pouzivatelska_prirucka pouzivatelska-prirucka.tex
+% ============================================================
+\documentclass[11pt, a4paper]{article}
+\input{spolocne}
+
+\hypersetup{pdftitle={PC Builder 3D – Používateľská príručka}, pdfauthor={Andrii Kolomiiets}}
+
+\begin{document}
+\titulnastrana{Používateľská príručka}
+\nastavhlavicku{Používateľská príručka}
+
+\tableofcontents
+\clearpage
+
+% ============================================================
+\section{Funkcia programu}
+% ============================================================
+\projekt{} je trojrozmerná hra pre webový prehliadač, v~ktorej hráč skladá osobný počítač z~dielov.
+Hra má päť úrovní; každá úroveň je rozpočet od 700~€ do 7\,200~€. Úlohou je za daný rozpočet kúpiť
+a zmontovať čo najlepší počítač.
+
+Hráč v~3D miestnosti:
+\begin{itemize}
+  \item nakúpi diely na tablete (54 skutočných dielov v~siedmich kategóriách: základné dosky, procesory,
+    chladiče, pamäte, disky SSD, grafické karty a zdroje),
+  \item rozbalí doručený balík a diely ručne vloží do otvorenej skrinky na stole,
+  \item diely priskrutkuje skrutkovačom, nanesie teplovodivú pastu, ovláda páčku pätice procesora,
+    zapojí napájacie káble a zapne vypínač zdroja,
+  \item stlačí tlačidlo napájania, sleduje test po zapnutí a informácie o~systéme na monitore
+    a dostane hodnotenie zostavy na stupnici 0 až 100 bodov so známkou A+ až F.
+\end{itemize}
+
+Diel, ktorý sa do skrinky alebo k~ostatným dielom nehodí (iná pätica procesora, iný typ pamäte,
+notebookový modul, disk 2,5", zdroj SFX), hra nedovolí vložiť a vysvetlí prečo. Nesprávne kúpený diel
+možno v~obchode vrátiť za plnú cenu. Ku každej úrovni hra zobrazuje najlepšie možné skóre, ktoré sa dá
+za jej rozpočet dosiahnuť, a ukladá najlepší výsledok hráča.
+
+Hra je v~slovenčine a angličtine. Vytvorená bola ako semestrálny projekt predmetu \predmet{} (KPI FEI
+TU v~Košiciach) v~knižnici Three.js. Táto príručka opisuje verziu \verzia.
+
+% ============================================================
+\section{Inštalácia programu}
+% ============================================================
+\subsection{Obsah inštalačného balíka}
+Program sa odovzdáva ako archív ZIP (tab.~\ref{tab:balik}). Hra je webová stránka; nič sa
+neinštaluje do systému, stačí ju poskytnúť cez HTTP server a otvoriť v~prehliadači.
+
+\begin{table}[H]\centering\small
+\caption{Obsah balíka}\label{tab:balik}
+\begin{tabularx}{\textwidth}{@{}P{0.3\textwidth}L@{}}
+\toprule Položka & Obsah \\ \midrule
+\subor{dist/} & hotová (zostavená) hra: \subor{index.html}, \subor{assets/} (JavaScript a štýly), \subor{texture/}, \subor{models/} \\
+\subor{index.html}, \subor{css/}, \subor{js/}, \subor{public/} & zdrojové texty hry a statické súbory (textúry, modely nástrojov) \\
+\subor{package.json}, \subor{pnpm-lock.yaml} & zoznam závislostí a skriptov pre pnpm \\
+\subor{Dockerfile}, \subor{.dockerignore} & predpis obrazu Docker so serverom nginx \\
+\subor{README.md} & stručný opis a príkazy na spustenie \\
+\subor{docs/} & táto príručka a systémová príručka (PDF) a ich zdrojové texty \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Požiadavky na technické prostriedky}
+\begin{itemize}
+  \item Počítač s~grafickým adaptérom, ktorý podporuje WebGL~2 (bežné integrované aj samostatné
+    grafické karty z~posledných rokov).
+  \item Odporúčaná operačná pamäť aspoň 4~GB.
+  \item Monitor s~rozlíšením aspoň 1280~×~720 bodov; hra je navrhnutá pre okno prehliadača
+    približne 1600~×~900 bodov a väčšie.
+  \item Myš s~kolieskom a klávesnica. Dotykové ovládanie nie je prispôsobené.
+  \item Reproduktory alebo slúchadlá (nepovinné, hra má zvukové efekty).
+\end{itemize}
+
+\subsection{Požiadavky na programové prostriedky}
+\begin{itemize}
+  \item Aktuálny webový prehliadač s~podporou WebGL~2 a modulov JavaScript (napr. Google Chrome,
+    Microsoft Edge, Mozilla Firefox). Odporúčajú sa Google Chrome alebo Microsoft Edge; hra funguje
+    aj vo Firefoxe (skúšané vo verzii 161 v~systéme Windows~11).
+  \item Na poskytnutie stránky jedna z~možností:
+    \begin{itemize}
+      \item Node.js 20.19 alebo novší (odporúča sa 24) a správca balíkov pnpm, alebo
+      \item Docker, alebo
+      \item ľubovoľný statický HTTP server (napr. modul \texttt{http.server} jazyka Python 3).
+    \end{itemize}
+  \item Pripojenie na internet je potrebné len pri prvej inštalácii závislostí alebo pri zostavení
+    obrazu Docker. Samotná hra internet nepotrebuje.
+\end{itemize}
+
+\subsection{Postup inštalácie}
+Archív rozbaľte do ľubovoľného priečinka. Ďalej zvoľte jeden z~troch spôsobov. Všetky príkazy sa
+zadávajú v~termináli (príkazovom riadku) v~rozbalenom priečinku.
+
+\subsubsection{Spôsob A: hotová hra z~priečinka \texorpdfstring{\subor{dist/}}{dist/}}
+\begin{enumerate}
+  \item Prejdite do priečinka \subor{dist}: \texttt{cd dist}
+  \item Spustite statický server, napríklad \texttt{python -m http.server 8000}.
+  \item \textbf{Správna odozva:} server vypíše
+    \texttt{Serving HTTP on :: port 8000 (http://[::]:8000/) ...} a čaká.
+  \item Otvorte v~prehliadači adresu \url{http://localhost:8000/}.
+\end{enumerate}
+Stránka sa odkazuje na koreň servera, preto server musí poskytovať priamo obsah priečinka
+\subor{dist}. Otvorenie súboru \subor{dist/index.html} dvojklikom (adresa \texttt{file://…}) nie je
+podporované: prehliadač v~tomto režime nenačíta moduly ani textúry a hra sa nezobrazí.
+
+\subsubsection{Spôsob B: zo zdrojových textov pomocou pnpm}
+\begin{enumerate}
+  \item Overte verzie: \texttt{node -v} (musí byť v20.19 alebo vyššia) a \texttt{pnpm -v}.
+    Ak pnpm chýba, nainštalujte ho podľa \url{https://pnpm.io/installation}.
+  \item Nainštalujte závislosti: \texttt{pnpm install}.\\
+    \textbf{Správna odozva:} pnpm vypíše zoznam balíkov (\texttt{three}, \texttt{vite}) a skončí bez chyby;
+    vznikne priečinok \subor{node\_modules}.
+  \item Spustite vývojový server: \texttt{pnpm dev}.\\
+    \textbf{Správna odozva:} Vite vypíše riadok \texttt{VITE v8.3.4 ready in … ms}, pod ním adresu
+    \texttt{Local:} \url{http://localhost:5173/} a sám otvorí prehliadač na tejto adrese.
+  \item Prípadne hru zostavte (\texttt{pnpm build}, výsledok v~\subor{dist/}) a pozrite si zostavenú verziu
+    príkazom \texttt{pnpm preview} na adrese \url{http://localhost:4173/}.
+\end{enumerate}
+
+\subsubsection{Spôsob C: Docker}
+\begin{enumerate}
+  \item Zostavte obraz: \texttt{docker build -t pc-builder-3d .}\\
+    \textbf{Správna odozva:} Docker prejde oboma stupňami (zostavenie v~Node.js a obraz nginx) a skončí
+    riadkom s~názvom obrazu \texttt{pc-builder-3d}.
+  \item Spustite kontajner: \texttt{docker run --rm -p 8080:80 pc-builder-3d}.
+  \item Otvorte \url{http://localhost:8080/}. Kontajner zastavíte klávesmi \kl{Ctrl}+\kl{C}.
+\end{enumerate}
+
+\subsubsection{Chybové odozvy pri inštalácii}
+\begin{table}[H]\centering\small
+\caption{Najčastejšie chyby pri inštalácii a spúšťaní}\label{tab:instchyby}
+\begin{tabularx}{\textwidth}{@{}P{0.38\textwidth}L@{}}
+\toprule Odozva & Príčina a riešenie \\ \midrule
+\texttt{'pnpm' is not recognized …} alebo \texttt{pnpm: command not found} & pnpm nie je nainštalovaný; nainštalujte ho alebo použite spôsob A či C. \\
+Vite oznámi, že vyžaduje Node.js 20.19+ alebo 22.12+ & príliš stará verzia Node.js; nainštalujte novšiu. \\
+\texttt{Port 5173 is in use, trying another one...} & port je obsadený; Vite použije ďalší voľný port a vypíše jeho adresu, tú otvorte. \\
+chyba \texttt{OSError} o~obsadenej adrese (Python), \texttt{port is already allocated} (Docker) & zvolený port je obsadený; zvoľte iný (napr. 8001 alebo \texttt{-p 8081:80}). \\
+Prázdna stránka bez 3D scény & stránka nebola otvorená cez HTTP server, alebo server neposkytuje koreň priečinka \subor{dist}; pozri spôsob A. \\
+Scéna sa nezobrazí, v~konzole prehliadača (\kl{F12}) je \texttt{Error creating WebGL context} & prehliadač alebo grafický ovládač nepodporuje WebGL~2, prípadne je vypnutá hardvérová akcelerácia; zapnite ju alebo aktualizujte ovládač. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Spustenie programu}
+Hra sa spúšťa otvorením adresy servera v~prehliadači (pozri vyššie). Po načítaní sa zobrazí úvodná
+ponuka s~piatimi úrovňami (obr.~\ref{obr:menu}). Pri prvom spustení je hra v~angličtine; jazyk
+prepnete tlačidlami \btn{EN}~/~\btn{SK} vpravo hore v~úvodnej ponuke a voľba sa zapamätá. Zvuk sa
+v~prehliadačoch spustí až po prvom kliknutí do stránky.
+
+% ============================================================
+\section{Používanie programu}
+% ============================================================
+\subsection{Prehľad obrazoviek a okien}
+Hra má dve obrazovky: úvodnú ponuku a hernú obrazovku s~3D scénou. Ostatné prvky sú okná, ktoré
+sa otvárajú nad 3D scénou, a dialógy. Obrázok~\ref{obr:strom} zobrazuje, ako sa medzi nimi prechádza.
+
+\begin{figure}[H]\centering
+\begin{tikzpicture}[>={Stealth[length=2mm]}, o/.style={okno, text width=3.4cm}, d/.style={dialog, text width=3.4cm}]
+  \node[o, fill=blue!14] (menu) at (0,0) {\textbf{Úvodná ponuka}\\{\scriptsize 5 kariet úrovní}};
+  \node[d] (about) at (-5.4,0) {Dialóg \enquote{O~hre}};
+  \node[d] (reset) at (5.4,0) {Potvrdenie\\\enquote{Vymazať postup}};
+  \node[o, fill=blue!14] (hra) at (0,-2.3) {\textbf{Herná obrazovka}\\{\scriptsize 3D scéna, nápoveda}};
+  \node[o] (panels) at (-5.4,-2.3) {Panely vľavo\\{\scriptsize Úlohy, Ovládanie, Inšpekčná kamera}};
+  \node[o] (gear) at (5.4,-2.3) {Ponuka nastavení\\{\scriptsize ozubené koliesko}};
+  \node[o] (shop) at (-5.8,-4.8) {Obchod s~dielmi\\{\scriptsize a Vrátenie dielov}};
+  \node[o] (check) at (-1.95,-4.8) {Kontrola zostavy};
+  \node[o] (grade) at (1.95,-4.8) {Hodnotenie zostavy};
+  \node[o, align=left, text width=2.6cm] (items) at (6.0,-4.8) {\scriptsize Jazyk, Zvuk\\\scriptsize Nastavenia scény (lil-gui)\\\scriptsize Úlohy, O~hre};
+  \node[d, text width=4.6cm] (confirm) at (1.95,-6.9) {Potvrdenie\\\enquote{Reštartovať úroveň}\\alebo \enquote{Vzdať sa}};
+  \draw[sipka] (menu) -- node[popis, right] {klik na kartu úrovne} (hra);
+  \draw[sipka] (menu) -- node[popis, above] {Ako hrať} (about);
+  \draw[sipka] (menu) -- node[popis, above] {Vymazať postup} (reset);
+  \draw[sipka] (hra) -- (panels);
+  \draw[sipka] (hra) -- (gear);
+  \draw[sipka] (hra.south west) -- node[popis, sloped, above] {klik na tablet} (shop.north east);
+  \draw[sipka] (hra) -- node[popis, sloped, above] {chyba} (check);
+  \draw[sipka] (hra) -- node[popis, sloped, above] {po 5~s} (grade);
+  \draw[sipka] (gear) -- (items);
+  \draw[sipka] ($(gear.south west)+(0.15,0)$) |- (confirm.east);
+  \draw[sipka] (grade) -- node[popis, right] {Skúsiť znova} (confirm);
+  \node[popis, anchor=north, align=center] at ($(hra.south)+(0,-0.55)$) {zapnutie\\počítača};
+\end{tikzpicture}
+\caption{Strom obrazoviek a okien. Prerušovaný rámček je dialóg, ktorý treba potvrdiť alebo zavrieť. Tlačidlo \btn{Ponuka úrovní} v~hodnotení a potvrdené \enquote{Vzdať sa} vracajú do úvodnej ponuky, \btn{Ďalšia úroveň} a potvrdené \enquote{Reštartovať úroveň} otvoria hernú obrazovku úrovne.}\label{obr:strom}
+\end{figure}
+
+\subsection{Úvodná ponuka}
+Úvodná ponuka (obr.~\ref{obr:menu}) obsahuje krátky opis hry a päť kariet úrovní. Na každej karte je
+názov a zadanie úrovne, \btn{Rozpočet}, \btn{Váš rekord} (najlepšia dosiahnutá známka a skóre, alebo
+\enquote{nehrané}) a \btn{Možné maximum}, teda najvyššie skóre, ktoré sa dá za rozpočet úrovne
+dosiahnuť. Kliknutím na kartu sa úroveň začne.
+
+V~päte sú údaje o~autorovi a predmete, tlačidlo \btn{Ako hrať}, ktoré otvorí dialóg \enquote{O~hre}
+so zhrnutím ovládania (obr.~\ref{obr:ohre}), a ak už existujú výsledky, aj tlačidlo
+\btn{Vymazať postup}. To po potvrdení vymaže najlepšie výsledky všetkých úrovní.
+
+\obrazok{menu}{0.95}{Úvodná ponuka s~piatimi úrovňami}{obr:menu}
+\obrazok{o-hre}{0.6}{Dialóg \enquote{O~hre} so zhrnutím ovládania}{obr:ohre}
+
+\subsection{Herná obrazovka}
+Po výbere úrovne sa zobrazí 3D scéna: stôl s~otvorenou skrinkou, monitorom, predlžovačkou, skrutkovačom
+a striekačkou teplovodivej pasty, vpravo biely bočný stolík s~tabletom, na ktorý chodia balíky.
+Nad scénou sú tieto prvky (obr.~\ref{obr:hud}):
+
+\begin{description}[style=nextline, leftmargin=1.2em]
+  \item[Riadok rozpočtu (vľavo hore)] názov úrovne, zostatok rozpočtu a celý rozpočet.
+  \item[Panel Úlohy] zoznam krokov montáže s~počtom hotových krokov. Aktuálny krok je zvýraznený,
+    hotové kroky sú odškrtnuté. Zoznam sa prispôsobuje kúpeným dielom.
+  \item[Panel Ovládanie] čo robí ľavé tlačidlo myši a \kl{Esc} v~práve prebiehajúcej činnosti a ako
+    sa ovláda pohľad. Klávesom \kl{H} ho skryjete a znova zobrazíte.
+  \item[Panel Inšpekčná kamera] druhý pohľad na skrinku zhora (ortografická kamera); ukazuje, kam
+    diely a káble patria. Režim (zhora alebo oblet po dráhe) sa mení v~nastaveniach scény.
+  \item[Nápoveda (dole v~strede)] ďalší krok s~číslom kroku, napr. \enquote{1/22}.
+  \item[Hlásenia (hore v~strede)] krátke správy hry: zelené potvrdenia, modré informácie, žlté
+    upozornenia a červené chyby. Po niekoľkých sekundách zmiznú.
+  \item[Ozubené koliesko (vpravo hore)] ponuka nastavení (časť~\ref{sec:nastavenia}).
+\end{description}
+
+Každý panel sa dá zbaliť tlačidlom~\btn{–} v~jeho záhlaví. Skrytý panel sa objaví ako štítok
+v~riadku \btn{Otvoriť} vľavo dole; kliknutím naň sa panel vráti. Tam sú aj štítky zavretých okien
+\btn{Kontrola zostavy} a \btn{Hodnotenie zostavy}. Pod kurzorom myši sa pri objektoch, s~ktorými sa dá
+niečo robiť, zobrazuje krátky popis (napr. \enquote{Balík · kliknutím ho rozbalíte}).
+
+\obrazok{rozhranie}{0.95}{Herná obrazovka na začiatku úrovne}{obr:hud}
+
+\subsection{Ovládanie pohľadu}
+\begin{table}[H]\centering\small
+\caption{Ovládanie kamery}\label{tab:kamera}
+\begin{tabularx}{\textwidth}{@{}P{0.4\textwidth}L@{}}
+\toprule Vstup & Činnosť \\ \midrule
+ťahanie ľavým tlačidlom myši & otáčanie pohľadu okolo stredu \\
+ťahanie pravým tlačidlom myši & posun pohľadu \\
+koliesko myši & priblíženie a vzdialenie \\
+\kl{W} \kl{A} \kl{S} \kl{D}, šípky, ťahanie so stlačeným kolieskom & pohyb pohľadu po miestnosti \\
+\bottomrule
+\end{tabularx}
+\end{table}
+Kliknutie sa od ťahania rozlišuje podľa pohybu myši: ak sa myš medzi stlačením a uvoľnením tlačidla
+pohne o~viac ako niekoľko bodov, ide o~otáčanie pohľadu, nie o~kliknutie. Kamera neopustí miestnosť
+a nedá sa sklopiť pod úroveň stola.
+
+\subsection{Obchod s~dielmi}
+Kliknutím na tablet na bočnom stolíku sa otvorí okno \btn{Obchod s~dielmi} (obr.~\ref{obr:obchod}).
+\begin{itemize}
+  \item \textbf{Kategórie (vľavo):} základná doska, procesor, chladič procesora, pamäť RAM, úložisko,
+    grafická karta, zdroj. Číslo pri kategórii je počet kusov v~košíku, fajka znamená, že diel tohto
+    druhu už máte.
+  \item \textbf{Filtre (hore):} triedenie podľa ceny (\btn{Od najnižšej}, \btn{Od najvyššej}),
+    cenové rozpätie \btn{od}–\btn{do} a filtre parametrov kategórie, napr. pri pamäti typ (DDR4, DDR5),
+    formát (DIMM pre stolový počítač, SO-DIMM pre notebook), kapacita a frekvencia (obr.~\ref{obr:filter}).
+    Tlačidlo \btn{Zrušiť filtre} filtre zruší.
+  \item \textbf{Zoznam dielov:} obrázok, výrobca, názov, parametre a cena. Tlačidlami \btn{+}
+    a~\btn{–} pridávate a odoberáte kusy.
+  \item \textbf{Košík (vpravo):} vybrané diely, \btn{Zostatok rozpočtu} a \btn{Spolu}.
+    Tlačidlo \btn{Objednať} objednávku odošle.
+\end{itemize}
+
+V~jednej objednávke je z~každej kategórie jeden kus, len pamäte môžu byť až štyri. Ak do košíka pridáte
+iný diel tej istej kategórie, nahradí predchádzajúci. Ak košík stojí viac, než zostáva z~rozpočtu,
+suma sa zafarbí na červeno, pod ňou sa zobrazí, o~koľko je rozpočet prekročený, a tlačidlo
+\btn{Objednať} nereaguje (obr.~\ref{obr:nadrozpocet}). Objednať možno aj viackrát; každá objednávka
+príde v~samostatnom balíku.
+
+\obrazok{obchod}{0.95}{Obchod s~dielmi: kategória Grafická karta a košík celej zostavy}{obr:obchod}
+\obrazok{obchod-filter}{0.7}{Filter pamätí: formát SO-DIMM (notebookové moduly, do tejto skrinky sa nehodia)}{obr:filter}
+\obrazok{nad-rozpocet}{0.7}{Košík nad rozpočet: tlačidlo Objednať nereaguje}{obr:nadrozpocet}
+
+\paragraph{Vrátenie dielov.} Posledná položka v~zozname kategórií, \btn{Vrátenie dielov}, zobrazí
+všetky kusy kúpené v~tejto úrovni (obr.~\ref{obr:vratenie}). Diel, ktorý leží na stolíku, vrátite
+tlačidlom \btn{Vrátiť} a jeho plná cena sa vráti do rozpočtu; jeho model zo scény zmizne. Diel
+vložený v~skrinke, držaný v~ruke alebo ešte zabalený vrátiť nemožno; hra pri ňom uvedie dôvod.
+Pri zapnutom počítači sa diely nevracajú.
+
+\obrazok{vratenie}{0.7}{Vrátenie dielov: vložená doska sa vrátiť nedá, ostatné diely áno}{obr:vratenie}
+
+\subsection{Balík a bočný stolík}
+Po objednaní spadne balík na bočný stolík (obr.~\ref{obr:balik}). Kliknutím naň sa otvorí a diely
+z~neho vyletia na stolík, kde sa rozložia vedľa seba (obr.~\ref{obr:stolik}). Prázdny balík potom
+zmizne. Ďalší balík príde, až keď je predchádzajúci rozbalený.
+
+\begin{figure}[H]\centering
+  \begin{minipage}[t]{0.49\textwidth}\centering
+    \includegraphics[width=\linewidth]{balik}
+    \caption{Doručený balík}\label{obr:balik}
+  \end{minipage}\hfill
+  \begin{minipage}[t]{0.49\textwidth}\centering
+    \includegraphics[width=\linewidth]{rozbalene}
+    \caption{Rozbalené diely na stolíku (pohľad zhora)}\label{obr:stolik}
+  \end{minipage}
+\end{figure}
+
+\subsection{Vkladanie a vyberanie dielov}
+\begin{enumerate}
+  \item Kliknite na diel na stolíku. Vezmete ho do ruky a diel nasleduje kurzor (obr.~\ref{obr:prenasanie}).
+  \item V~skrinke sa zobrazia značky miest, kam diel tohto druhu patrí: \textbf{zelená} značka znamená,
+    že diel sa tam hodí, \textbf{červená}, že nie. Keď kurzor príde k~voľnému miestu, diel sa k~nemu
+    prichytí.
+  \item Kliknutím na zelenú značku diel vložíte; diel do slotu plynule dosadne.
+  \item Kliknutím na bočný stolík diel odložíte na zvolené miesto, \kl{Esc} ho vráti tam, odkiaľ ste ho vzali.
+\end{enumerate}
+Ak sa diel do slotu nehodí, hra ho nevloží, diel sa od slotu odrazí a hlásenie uvedie dôvod
+(obr.~\ref{obr:odmietnutie}, tab.~\ref{tab:fit}). Niektoré diely vyžadujú poradie: najprv základná
+doska, potom procesor (do otvorenej pätice), potom chladič. Zdroj možno vložiť kedykoľvek.
+
+Vložený diel vyberiete kliknutím naň; diel sa vráti do ruky. Priskrutkovaný diel treba najprv
+vyskrutkovať, procesor uvoľniť páčkou a diel, na ktorom je osadený iný diel (napr. doska s~procesorom),
+vyberiete až po ňom.
+
+\obrazok{prenasanie}{0.8}{Prenášanie základnej dosky: zelená značka voľného miesta v~skrinke}{obr:prenasanie}
+\obrazok{odmietnutie}{0.8}{Procesor Intel sa do dosky s~päticou AM4 nevloží}{obr:odmietnutie}
+
+\subsection{Nástroje a páčka pätice}
+\paragraph{Skrutkovač.} Kliknutím na skrutkovač na stole ho vezmete do ruky. Na miestach skrutiek sa
+zobrazia pulzujúce krúžky (obr.~\ref{obr:skrutkovac}). Kliknutím na krúžok skrutkovač skrutku
+zaskrutkuje, kliknutím na zaskrutkovanú skrutku ju vyskrutkuje. Skrutky majú základná doska (6),
+chladič (4), disk SSD (1), grafická karta (2) a zdroj (4). \kl{Esc} alebo kliknutie na dosku stola
+skrutkovač odloží.
+
+\paragraph{Páčka pätice.} Pred vložením procesora treba otvoriť páčku pätice kliknutím na ňu
+(obr.~\ref{obr:packa}); po vložení procesora ju kliknutím zatvorte, čím sa procesor zaistí. Chladič ide
+nasadiť len na zaistený procesor.
+
+\paragraph{Teplovodivá pasta.} Kliknite na striekačku s~pastou a potom na vložený procesor; na
+procesore sa objaví kvapka pasty (obr.~\ref{obr:pasta}). Bez pasty sa počítač spustí, ale chladenie
+dostane len zlomok bodov.
+
+\begin{figure}[H]\centering
+  \begin{minipage}[t]{0.49\textwidth}\centering
+    \includegraphics[width=\linewidth]{skrutkovac}
+    \caption{Skrutkovač v~ruke nad krúžkami skrutiek dosky}\label{obr:skrutkovac}
+  \end{minipage}\hfill
+  \begin{minipage}[t]{0.49\textwidth}\centering
+    \includegraphics[width=\linewidth]{packa}
+    \caption{Otvorená páčka pätice AM4}\label{obr:packa}
+  \end{minipage}
+\end{figure}
+\obrazok{pasta}{0.49}{Procesor zaistený páčkou, s~nanesenou pastou}{obr:pasta}
+
+\subsection{Káble a vypínač zdroja}
+Zo zdroja vedú tri káble: 24-pinový kábel základnej dosky, 8-pinový kábel procesora a napájací kábel
+grafickej karty (obr.~\ref{obr:vlozene}). Štvrtý, sieťový kábel, vedie z~predlžovačky na stole.
+\begin{enumerate}
+  \item Kliknite na koncovku kábla; vezmete ju do ruky a cieľový konektor sa rozsvieti
+    (obr.~\ref{obr:kabel}).
+  \item Kliknite na svietiaci konektor; kábel sa zapojí a ukáže sa po celej dĺžke. \kl{Esc} koncovku pustí.
+  \item Zapojený kábel odpojíte kliknutím na jeho koncovku.
+\end{enumerate}
+Kábel grafiky treba len pre kartu, ktorá má napájací konektor. Ak zdroj nemá konektor, ktorý karta
+potrebuje (8-pin alebo 16-pin), kábel sa nezapojí. Nakoniec prepnite kliknutím vypínač na zadnej
+strane zdroja do polohy~I (obr.~\ref{obr:zapojene}).
+
+\obrazok{vlozene}{0.8}{Všetky diely vložené a priskrutkované, káble ešte nezapojené}{obr:vlozene}
+\obrazok{kabel}{0.8}{Koncovka kábla v~ruke}{obr:kabel}
+\obrazok{zapojene}{0.8}{Zapojené káble a zapnutý vypínač zdroja}{obr:zapojene}
+
+\subsection{Zapnutie počítača a kontrola zostavy}
+Kliknutím na tlačidlo napájania na skrinke hra skontroluje zostavu. Ak zostava obsahuje chybu, ktorá
+bráni spusteniu, kontrolky na skrinke zablikajú, hlásenie uvedie prvú chybu a otvorí sa okno
+\btn{Kontrola zostavy} (obr.~\ref{obr:kontrola}). Okno uvádza každý diel a krok so zelenou fajkou
+(v~poriadku), žltou ikonou upozornenia (upozornenie, počítač sa spustí, ale stratí body) alebo červeným
+krížikom (chyba). Miesta s~chybou sú v~scéne aj na inšpekčnej kamere orámované na červeno. Zoznam
+všetkých hlásení je v~kapitole~\ref{sec:hlasenia}.
+
+\obrazok{kontrola}{0.95}{Pokus o~zapnutie bez zapojených káblov: okno Kontrola zostavy}{obr:kontrola}
+
+Ak kontrola prejde, počítač sa zapne: roztočia sa ventilátory, rozsvietia sa svetlá skrinky
+(obr.~\ref{obr:zapnuty}) a na monitore prebehne test po zapnutí (POST) so zoznamom nájdených dielov
+a testom pamäte, potom úvodná obrazovka so spúšťaním systému (obr.~\ref{obr:post}). Nakoniec sa zobrazia \btn{Informácie o~systéme}:
+dlaždica pre každý diel, odhad počtu snímok za sekundu (FPS) v~troch rozlíšeniach a hodnotenie
+(obr.~\ref{obr:monitor}). Počítač bez disku sa zastaví na hlásení \hlasenie{Nenašlo sa zavádzacie
+zariadenie.}
+
+Počas chodu počítača nemožno meniť diely, káble ani nástroje. Opätovným kliknutím na tlačidlo
+napájania počítač vypnete.
+
+\begin{figure}[H]\centering
+  \begin{minipage}[t]{0.49\textwidth}\centering
+    \includegraphics[width=\linewidth]{zapnuty}
+    \caption{Spustený počítač}\label{obr:zapnuty}
+  \end{minipage}\hfill
+  \begin{minipage}[t]{0.49\textwidth}\centering
+    \includegraphics[width=\linewidth]{post}
+    \caption{Monitor počas spúšťania systému}\label{obr:post}
+  \end{minipage}
+\end{figure}
+\obrazok{monitor}{0.8}{Informácie o~systéme na monitore}{obr:monitor}
+
+\subsection{Hodnotenie zostavy}
+Päť sekúnd po zapnutí sa otvorí okno \btn{Hodnotenie zostavy} (obr.~\ref{obr:hodnotenie}). Obsahuje
+skóre (0 až 100 bodov), známku, triedu počítača (kancelársky, lacný herný, herný pre 1080p, 1440p
+alebo 4K), najlepší možný výsledok úrovne a riadky hodnotenia (tab.~\ref{tab:hodnotenie}). Ak je
+výsledok lepší než doterajší rekord úrovne, zobrazí sa \btn{Nový rekord!} a výsledok sa uloží.
+
+\begin{table}[H]\centering\small
+\caption{Riadky hodnotenia v~úrovni}\label{tab:hodnotenie}
+\begin{tabularx}{\textwidth}{@{}lcL@{}}
+\toprule Riadok & Max. & Za čo sú body \\ \midrule
+Výkon & 40 & odhad FPS v~hrách v~troch rozlíšeniach (30), veľkosť pamäte (5), veľkosť disku (5) \\
+Kompatibilita & 10 & 5 bodov dole za každú chybu z~kontroly \\
+Vyváženosť & 5 & procesor nebrzdí grafickú kartu a nie je zbytočne drahý \\
+Zdroj & 10 & zdroj s~rezervou, ale nie zbytočne veľký \\
+Chladenie & 10 & chladič zvládne teplo procesora; bez pasty len zlomok \\
+Pamäť & 5 & dvojkanálový režim v~odporúčaných slotoch A2 + B2 (alebo štyri moduly) \\
+Úložisko & 5 & kapacita aspoň 1~TB a rozhranie PCIe 4.0 alebo novšie \\
+Montáž & 10 & všetky skrutky, páčka, pasta, káble a vypínač \\
+Čas montáže & 5 & do 10 minút plný počet, potom 1 bod dole za každé 3 minúty \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Počítač, ktorý sa nespustí, dostane najviac 40 bodov. Známky: A+ od 95, A od 90, A$-$ od 86, B+ od 82,
+B od 78, B$-$ od 74, C+ od 70, C od 66, C$-$ od 62, D+ od 58, D od 54, D$-$ od 50, menej F. Pretože výkon
+závisí od rozpočtu, plný počet sa dá dosiahnuť len v~piatej úrovni; v~nižších úrovniach je cieľom
+\btn{Možné maximum}.
+
+Tlačidlá okna: \btn{Ponuka úrovní} (návrat do úvodnej ponuky), \btn{Skúsiť znova} (po potvrdení začne
+úroveň odznova) a \btn{Ďalšia úroveň} (chýba v~poslednej úrovni).
+
+\obrazok{hodnotenie}{0.75}{Okno Hodnotenie zostavy}{obr:hodnotenie}
+
+\subsection{Ponuka nastavení}\label{sec:nastavenia}
+Ozubené koliesko vpravo hore otvorí ponuku (obr.~\ref{obr:nastavenia}):
+\begin{description}[style=nextline, leftmargin=1.2em]
+  \item[Jazyk] prepínač \btn{EN}~/~\btn{SK}; texty rozhrania a monitora sa zmenia hneď.
+  \item[Zvuk] zapnutie a vypnutie zvukových efektov.
+  \item[Nastavenia scény] zobrazí panel lil-gui (obr.~\ref{obr:gui}) s~priečinkami:
+    \begin{itemize}
+      \item \btn{Prostredie}: hmla (zapnutie, začiatok, koniec, farba), dlaždice podlahy, izba alebo
+        panoráma oblohy, farby steny, obkladu, líšt a stropu;
+      \item \btn{Svetlá}: intenzita ambientného, hemisférického svetla a slnka, stropný reflektor
+        (zapnutie, intenzita, uhol, polotieň), žiarovka lampy, pomocné objekty svetiel, typ tieňovej mapy;
+      \item \btn{Materiály}: model materiálu (Basic, Lambert, Phong, Standard), úprava drsnosti a kovovosti;
+      \item \btn{Interakcia}: zvýraznenie pod kurzorom, jeho zväčšenie, trvanie letu dielov,
+        zobrazenie dráhy letu;
+      \item \btn{Kamery}: zorný uhol a blízka a vzdialená rovina hlavnej kamery, zobrazenie inšpekčnej
+        kamery, jej režim (zhora, oblet po dráhe), priblíženie, rýchlosť obletu a pomocný objekt kamery.
+    \end{itemize}
+    Tieto nastavenia sa neukladajú; po obnovení stránky platia predvolené hodnoty.
+  \item[Úlohy] zobrazenie alebo skrytie panela úloh.
+  \item[O~hre] dialóg s~opisom hry a ovládania.
+  \item[Reštartovať úroveň] po potvrdení vráti úroveň do začiatku s~plným rozpočtom.
+  \item[Vzdať sa] po potvrdení zahodí zostavu a vráti sa do úvodnej ponuky; doterajší rekord zostane.
+\end{description}
+
+\begin{figure}[H]\centering
+  \begin{minipage}[b]{0.66\textwidth}\centering
+    \includegraphics[width=\linewidth]{nastavenia}
+    \caption{Ponuka nastavení}\label{obr:nastavenia}
+  \end{minipage}\hfill
+  \begin{minipage}[b]{0.3\textwidth}\centering
+    \includegraphics[width=0.85\linewidth]{gui}
+    \caption{Panel Nastavenia scény, priečinky Svetlá a Kamery}\label{obr:gui}
+  \end{minipage}
+\end{figure}
+
+\subsection{Klávesové skratky}
+\begin{table}[H]\centering\small
+\caption{Klávesy}\label{tab:klavesy}
+\begin{tabularx}{\textwidth}{@{}lL@{}}
+\toprule Kláves & Činnosť \\ \midrule
+\kl{Esc} & vráti diel v~ruke na pôvodné miesto, odloží nástroj alebo pustí koncovku kábla; ak nič nedržíte, zavrie dialóg, ponuku alebo vrchné okno \\
+\kl{H} & skryje alebo zobrazí panel Ovládanie \\
+\kl{W} \kl{A} \kl{S} \kl{D}, šípky & pohyb pohľadu \\
+\bottomrule
+\end{tabularx}
+\end{table}
+Okná (obchod, kontrola, hodnotenie) presuniete ťahaním za záhlavie; hra si ich polohu zapamätá.
+
+% ============================================================
+\section{Vstupné a výstupné súbory}
+% ============================================================
+Hra nečíta ani nezapisuje súbory používateľa. Svoje údaje ukladá do úložiska prehliadača
+\texttt{localStorage} pre adresu, z~ktorej sa hra načítala (tab.~\ref{tab:ulozisko}). Údaje sa
+zachovajú po zatvorení prehliadača. Vymažú sa tlačidlom \btn{Vymazať postup} (len výsledky) alebo
+vymazaním údajov stránky v~nastaveniach prehliadača (všetko).
+
+\begin{table}[H]\centering\small
+\caption{Údaje uložené v~prehliadači}\label{tab:ulozisko}
+\begin{tabularx}{\textwidth}{@{}lL@{}}
+\toprule Kľúč & Obsah \\ \midrule
+\texttt{pcb-progress} & najlepšie skóre a známka každej úrovne (JSON) \\
+\texttt{pcb-lang} & zvolený jazyk (\texttt{en}, \texttt{sk}) \\
+\texttt{pcb-muted} & vypnutý zvuk (\texttt{1}) alebo zapnutý (\texttt{0}) \\
+\texttt{pcb-ui-tasks}, \texttt{pcb-ui-legend} & zobrazenie panelov Úlohy a Ovládanie \\
+\texttt{pcb-view-inset} & zobrazenie inšpekčnej kamery \\
+\texttt{pcb-ui-windows} & polohy presunutých okien (JSON) \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Ak prehliadač úložisko nepovoľuje (niektoré súkromné režimy), hra funguje, ale výsledky a nastavenia
+si nepamätá. Hra je stránka na adrese servera, preto výsledky z~\url{http://localhost:5173/} a
+\url{http://localhost:8080/} sú oddelené.
+
+% ============================================================
+\section{Obmedzenia programu}
+% ============================================================
+\begin{itemize}
+  \item Rozpracovaná zostava sa neukladá. Po obnovení alebo zatvorení stránky sa úroveň začína
+    odznova; uloží sa len najlepšie skóre a známka.
+  \item Výkon počítača je zjednodušený odhad z~indexov výkonu dielov, nie výsledok merania
+    v~konkrétnych hrách. Ceny a parametre dielov sú pevné (stav na konci roka 2026).
+  \item Skrinka je jedna, formátu ATX, bez pozície pre 2,5" disky; doska má štyri sloty pamäte, jeden
+    slot M.2 a jeden slot PCIe pre grafickú kartu. Ventilátory skrinky, ďalšie disky a iné rozširujúce
+    karty hra nemá.
+  \item V~jednej objednávke je jeden kus z~každej kategórie, pamäte najviac štyri.
+  \item Ovládanie je navrhnuté pre myš a klávesnicu; dotykové zariadenia a malé obrazovky nie sú
+    podporované.
+  \item Hra potrebuje WebGL~2 a musí byť poskytovaná cez HTTP server.
+  \item Nastavenia scény (svetlá, materiály, hmla, kamery) sa neukladajú.
+\end{itemize}
+
+% ============================================================
+\section{Chybové hlásenia}\label{sec:hlasenia}
+% ============================================================
+Hra nemá chybové stavy, ktoré by ju ukončili. Všetky hlásenia vysvetľujú, prečo sa požadovaná činnosť
+nedá vykonať, a činnosť sa jednoducho nevykoná. Zobrazujú sa ako hlásenia hore v~strede obrazovky,
+v~okne Kontrola zostavy, v~obchode alebo na monitore. Údaje v~lomených zátvorkách, napr.
+\param{name}, hra dopĺňa (názov dielu, pätica, suma…). Chyby inštalácie a spustenia uvádza
+tab.~\ref{tab:instchyby}.
+
+% --- tabulky hlaseni: zaciatok
+\begin{xltabular}{\textwidth}{@{}P{0.27\textwidth}P{0.14\textwidth}L@{}}
+\caption{Diel sa nedá vložiť alebo kábel zapojiť (fyzická nekompatibilita)}\label{tab:fit}\\
+\toprule Situácia & Druh & Hlásenie hry \\ \midrule
+\endfirsthead
+\toprule Situácia & Druh & Hlásenie hry \\ \midrule
+\endhead
+Procesor pre inú päticu, než má doska & chyba & \hlasenie{Procesor \param{cpu} sa nedá vložiť: je určený pre päticu \param{need} a jeho výrezy a kontakty nesedia s päticou \param{have} na tejto doske.} \\
+Pamäť inej generácie (DDR4 / DDR5), než podporuje doska & chyba & \hlasenie{Modul \param{ram} sa nedá zasunúť: je typu \param{type}, ale táto doska podporuje \param{need}, takže zárez modulu nie je tam, kde je výstupok v slote.} \\
+Notebookový modul SO-DIMM & chyba & \hlasenie{Modul \param{ram} sa nedá zasunúť: je to notebookový modul SO-DIMM, približne o polovicu kratší než pamäťový slot stolného počítača.} \\
+Chladič bez úchytu pre päticu dosky & chyba & \hlasenie{Chladič \param{cooler} sa nedá pripevniť: nemá úchyt pre päticu \param{socket}, takže jeho skrutky nesedia s otvormi okolo procesora.} \\
+Disk 2,5" SATA & chyba & \hlasenie{Disk \param{ssd} sa nedá namontovať: je to 2,5-palcový disk SATA, na slot M.2 je priveľký a táto skrinka preň nemá miesto.} \\
+Zdroj formátu SFX & chyba & \hlasenie{Zdroj \param{psu} sa nedá pripevniť: je to malý zdroj formátu SFX a jeho otvory na skrutky bez redukčného rámčeka nesedia s otvorom skrinky pre zdroj ATX.} \\
+Napájací kábel grafiky: zdroj nemá konektor karty & chyba & \hlasenie{Zdroj \param{psu} nemá kábel \param{plug} pre kartu \param{gpu} (má iba \param{have}), takže ju nedokáže napájať.} \\
+Napájací kábel grafiky: karta nemá napájací konektor & chyba & \hlasenie{Karta \param{gpu} nemá napájací konektor: všetku energiu berie zo slotu, takže tento kábel nie je kam zapojiť.} \\
+\bottomrule
+\end{xltabular}
+
+\begin{xltabular}{\textwidth}{@{}P{0.27\textwidth}P{0.14\textwidth}L@{}}
+\caption{Obchod, rozpočet a vrátenie dielov}\label{tab:obchod}\\
+\toprule Situácia & Druh & Hlásenie hry \\ \midrule
+\endfirsthead
+\toprule Situácia & Druh & Hlásenie hry \\ \midrule
+\endhead
+Košík stojí viac, než zostáva z rozpočtu (tlačidlo Objednať je neaktívne) & chyba & \hlasenie{\param{sum} nad rozpočet} \\
+Filtre nepustia žiadny diel & informácia & \hlasenie{Týmto filtrom nevyhovuje žiadny diel.} \\
+Vrátenie: diel je vložený v skrinke & informácia & \hlasenie{v skrinke: najprv ho vyberte} \\
+Vrátenie: diel je v ruke & informácia & \hlasenie{v ruke: najprv ho odložte} \\
+Vrátenie: diel je ešte v balíku & informácia & \hlasenie{v balíku: najprv balík rozbaľte} \\
+Vrátenie počas presunu dielov alebo s dielom v ruke & upozornenie & \hlasenie{Teraz to nejde: odložte, čo držíte, alebo počkajte, kým diely dopadnú na stôl.} \\
+Vrátenie alebo výmena dielu pri zapnutom počítači & upozornenie & \hlasenie{Pred výmenou dielov počítač vypnite.} \\
+\bottomrule
+\end{xltabular}
+
+\begin{xltabular}{\textwidth}{@{}P{0.27\textwidth}P{0.14\textwidth}L@{}}
+\caption{Prenášanie, vkladanie a vyberanie dielov}\label{tab:vkladanie}\\
+\toprule Situácia & Druh & Hlásenie hry \\ \midrule
+\endfirsthead
+\toprule Situácia & Druh & Hlásenie hry \\ \midrule
+\endhead
+Diel v ruke patrí na základnú dosku, ktorá ešte nie je v skrinke & informácia & \hlasenie{Najprv vložte základnú dosku. Tento diel patrí na ňu.} \\
+Chladič v ruke, ale v pätici nie je procesor & informácia & \hlasenie{Najprv vložte procesor. Chladič sedí na ňom.} \\
+Pre diel v ruke nie je voľný slot & informácia & \hlasenie{Pre tento diel nie je voľný slot. Najprv vyberte vložený diel.} \\
+Procesor do pätice so zatvorenou páčkou & upozornenie & \hlasenie{Najprv otvorte páčku pätice procesora.} \\
+Chladič na procesor, ktorý nie je zaistený páčkou & upozornenie & \hlasenie{Pred montážou chladiča zaistite procesor páčkou pätice.} \\
+Vyberanie dielu, na ktorom je osadený iný diel & upozornenie & \hlasenie{Najprv vyberte diel \param{top}, ktorý je osadený na dieli \param{base}.} \\
+Vyberanie procesora zaisteného páčkou & upozornenie & \hlasenie{Procesor je zaistený v pätici. Najprv otvorte páčku.} \\
+Vyberanie priskrutkovanej základnej dosky & upozornenie & \hlasenie{Základná doska je priskrutkovaná. Najprv vyskrutkujte skrutky skrutkovačom.} \\
+Vyberanie priskrutkovaného chladiča & upozornenie & \hlasenie{Chladič je priskrutkovaný. Najprv vyskrutkujte skrutky skrutkovačom.} \\
+Vyberanie priskrutkovaného disku SSD & upozornenie & \hlasenie{SSD je priskrutkovaný. Najprv vyskrutkujte skrutku skrutkovačom.} \\
+Vyberanie priskrutkovanej grafickej karty & upozornenie & \hlasenie{Grafická karta je priskrutkovaná. Najprv vyskrutkujte skrutky skrutkovačom.} \\
+Vyberanie priskrutkovaného zdroja & upozornenie & \hlasenie{Zdroj je priskrutkovaný. Najprv vyskrutkujte skrutky skrutkovačom.} \\
+\bottomrule
+\end{xltabular}
+
+\begin{xltabular}{\textwidth}{@{}P{0.27\textwidth}P{0.14\textwidth}L@{}}
+\caption{Nástroje, páčka pätice a káble}\label{tab:kroky}\\
+\toprule Situácia & Druh & Hlásenie hry \\ \midrule
+\endfirsthead
+\toprule Situácia & Druh & Hlásenie hry \\ \midrule
+\endhead
+Kliknutie na krúžok skrutky bez skrutkovača v ruke & upozornenie & \hlasenie{Najprv vezmite do ruky skrutkovač.} \\
+Kliknutie na procesor bez pasty v ruke & upozornenie & \hlasenie{Najprv vezmite do ruky teplovodivú pastu.} \\
+Páčka pätice, keď je nasadený chladič & upozornenie & \hlasenie{Chladič prekáža. Najprv ho odmontujte.} \\
+Kábel 24-pin alebo CPU 8-pin bez základnej dosky & upozornenie & \hlasenie{Najprv vložte základnú dosku. Tento kábel sa do nej zapája.} \\
+Kábel grafiky bez grafickej karty & upozornenie & \hlasenie{Nie je tu grafická karta, do ktorej by sa tento kábel dal zapojiť.} \\
+Sieťový kábel bez zdroja & upozornenie & \hlasenie{Najprv vložte zdroj. Sieťový kábel sa doň zapája.} \\
+Nástroj, páčka, kábel alebo vypínač pri zapnutom počítači & upozornenie & \hlasenie{Pred prácou v počítači ho najprv vypnite.} \\
+\bottomrule
+\end{xltabular}
+
+\begin{xltabular}{\textwidth}{@{}P{0.27\textwidth}P{0.14\textwidth}L@{}}
+\caption{Kontrola zostavy pri zapnutí: chyby, ktoré bránia spusteniu}\label{tab:chyby}\\
+\toprule Situácia & Druh & Hlásenie hry \\ \midrule
+\endfirsthead
+\toprule Situácia & Druh & Hlásenie hry \\ \midrule
+\endhead
+Chýba základná doska & chyba & \hlasenie{V skrinke nie je základná doska. Všetky ostatné diely sa do nej zapájajú.} \\
+Chýba procesor & chyba & \hlasenie{Chýba procesor.} \\
+Procesor a doska majú rôzne pätice & chyba & \hlasenie{Procesor \param{cpu} potrebuje päticu \param{need}, ale doska \param{board} má päticu \param{have}. Nie sú kompatibilné.} \\
+Páčka pätice je otvorená & chyba & \hlasenie{Páčka pätice je stále otvorená, takže procesor nie je zaistený. Zatvorte páčku.} \\
+Chýba chladič & chyba & \hlasenie{Chýba chladič procesora. Procesor by sa prehrial v priebehu niekoľkých sekúnd.} \\
+Chladič bez úchytu pre päticu & chyba & \hlasenie{Chladič \param{cooler} nemá úchyt pre päticu \param{socket}.} \\
+Chýba pamäť & chyba & \hlasenie{Chýba pamäť. Bez RAM sa počítač nespustí.} \\
+Pamäť nesprávneho typu v slote & chyba & \hlasenie{Pamäť \param{type} v slote \param{slot} sa nehodí. Táto doska podporuje iba \param{need} a zárez je na inom mieste.} \\
+Procesor bez integrovanej grafiky a bez grafickej karty & chyba & \hlasenie{Procesor \param{cpu} nemá integrovanú grafiku. Vložte grafickú kartu, inak zostane monitor čierny.} \\
+Chýba zdroj & chyba & \hlasenie{Chýba zdroj. Nič sa nezapne.} \\
+Zdroj je slabší, než diely odoberajú & chyba & \hlasenie{Diely odoberajú až \param{draw} W, čo je viac, než dokáže dodať zdroj \param{watts} W. Počítač by sa pri záťaži vypol. Použite zdroj s výkonom aspoň \param{need} W.} \\
+Nezapojený 24-pinový kábel & chyba & \hlasenie{24-pinový kábel zo zdroja do základnej dosky nie je zapojený.} \\
+Nezapojený 8-pinový kábel procesora & chyba & \hlasenie{8-pinový napájací kábel procesora nie je zapojený. Procesor nemá napájanie.} \\
+Nezapojený kábel grafickej karty nad 75 W & chyba & \hlasenie{Grafická karta \param{gpu} potrebuje vlastný napájací kábel zo zdroja (\param{watts} W je viac ako 75 W, ktoré dodá slot).} \\
+Nezapojený sieťový kábel & chyba & \hlasenie{Chýba sieťový kábel z predlžovačky do zdroja.} \\
+Vypnutý vypínač zdroja & chyba & \hlasenie{Zabudli ste na vypínač na zadnej strane zdroja. Prepnite ho do polohy \quotedblbase{}I\textquotedblleft{} a skúste to znova.} \\
+\bottomrule
+\end{xltabular}
+
+\begin{xltabular}{\textwidth}{@{}P{0.27\textwidth}L@{}}
+\caption{Kontrola zostavy: upozornenia (počítač sa spustí, ale hodnotenie klesne)}\label{tab:upozornenia}\\
+\toprule Situácia & Hlásenie hry \\ \midrule
+\endfirsthead
+\toprule Situácia & Hlásenie hry \\ \midrule
+\endhead
+Chýba teplovodivá pasta & \hlasenie{Medzi procesorom a chladičom chýba teplovodivá pasta. Procesor sa bude prehrievať a spomaľovať.} \\
+Chladič uchladí menej W, než procesor vydáva & \hlasenie{Chladič \param{cooler} uchladí približne \param{tdp} W, ale procesor \param{cpu} vydáva až \param{watts} W tepla. Bude sa prehrievať a znižovať výkon.} \\
+Jeden modul pamäte & \hlasenie{Jeden modul (\param{gb} GB) pracuje v jednokanálovom režime. Dva moduly v slotoch A2 + B2 sú rýchlejšie.} \\
+Dva moduly v rovnakom kanáli & \hlasenie{Oba moduly sú v kanáli \param{channel} (\param{where}), takže pamäť pracuje v jednokanálovom režime. Presuňte ich do slotov A2 + B2.} \\
+Dva moduly mimo slotov A2 + B2 & \hlasenie{Príručka k doske odporúča pri dvoch moduloch sloty A2 + B2. Teraz sú v slotoch \param{where}.} \\
+Tri moduly pamäte & \hlasenie{Tri moduly: použite dva alebo štyri, aby boli oba kanály obsadené rovnako.} \\
+Bez grafickej karty, s integrovanou grafikou & \hlasenie{Bez grafickej karty. Obraz zabezpečí integrovaná grafika procesora \param{cpu}.} \\
+Chýba úložisko & \hlasenie{Chýba úložisko. Počítač sa dostane do BIOS-u, ale operačný systém nie je kam nainštalovať.} \\
+Zdroj bez 30 \% rezervy & \hlasenie{Zdroj \param{watts} W pokryje \param{draw} W, ktoré diely odoberajú, ale takmer bez rezervy. Odporúča sa \param{need} W.} \\
+Neúplne priskrutkovaná základná doska & \hlasenie{Základná doska nie je úplne priskrutkovaná (skrutky: \param{have}/\param{need}). Voľná doska môže spôsobiť skrat so skrinkou.} \\
+Neúplne priskrutkovaný chladič & \hlasenie{Chladič nie je úplne priskrutkovaný (skrutky: \param{have}/\param{need}). Nedolieha na procesor a zle chladí.} \\
+Nepriskrutkovaný disk SSD & \hlasenie{SSD nie je priskrutkovaný (skrutky: \param{have}/\param{need}). Môže sa uvoľniť zo slotu M.2.} \\
+Neúplne priskrutkovaná grafická karta & \hlasenie{Grafická karta nie je úplne priskrutkovaná (skrutky: \param{have}/\param{need}). Ťažká karta sa môže v slote prehýbať.} \\
+Neúplne priskrutkovaný zdroj & \hlasenie{Zdroj nie je úplne priskrutkovaný (skrutky: \param{have}/\param{need}). Môže sa v skrinke posunúť.} \\
+\bottomrule
+\end{xltabular}
+% --- tabulky hlaseni: koniec
+
+Hlásenie monitora pri počítači bez disku: \hlasenie{Nenašlo sa zavádzacie zariadenie.} a pod ním
+\hlasenie{Vypnite počítač, vložte úložisko a počítač znova zapnite.}
+
+% ============================================================
+\section{Príklad použitia}
+% ============================================================
+Príklad opisuje celú hru v~úrovni~2 \enquote{Nižšia trieda} s~rozpočtom 1\,000~€. Obrázky z~tohto
+postupu sú použité aj v~kapitole~3.
+
+\begin{enumerate}[label=\textbf{\arabic*.}, leftmargin=1.8em, itemsep=0.45em]
+  \item \textbf{Výber úrovne.} V~úvodnej ponuke (obr.~\ref{obr:menu}) kliknite na kartu
+    \enquote{Úroveň~2 · Nižšia trieda}. Karta uvádza možné maximum 76 bodov (B$-$). Hra oznámi
+    rozpočet a nápoveda ukáže prvý krok \enquote{Kliknite na tablet na bočnom stolíku a objednajte
+    diely.}
+  \item \textbf{Nákup.} Kliknite na tablet. V~obchode (obr.~\ref{obr:obchod}) pridajte do košíka
+    tlačidlom~\btn{+} tieto diely:
+    \begin{center}\small
+    \begin{tabular}{@{}llr@{}}
+      \toprule Kategória & Diel & Cena \\ \midrule
+      Základná doska & MSI B550-A PRO (AM4, DDR4) & 110~€ \\
+      Procesor & AMD Ryzen 5 5600 (AM4) & 105~€ \\
+      Chladič & AMD Wraith Stealth & 15~€ \\
+      Pamäť & 2× Kingston Fury Beast 8~GB DDR4-3200 & 110~€ \\
+      Úložisko & Kingston NV3 1~TB (M.2, PCIe 4.0) & 115~€ \\
+      Grafická karta & NVIDIA GeForce RTX 5060 & 350~€ \\
+      Zdroj & be quiet! System Power 10 450~W & 50~€ \\ \midrule
+      Spolu & & 855~€ \\ \bottomrule
+    \end{tabular}
+    \end{center}
+    Košík ukáže \enquote{Spolu 855~€}. Kliknite na \btn{Objednať}; hra potvrdí objednávku
+    a zostatok rozpočtu klesne na 145~€.
+  \item \textbf{Rozbalenie.} Na bočný stolík spadne balík (obr.~\ref{obr:balik}). Kliknite naň;
+    diely sa rozložia na stolíku (obr.~\ref{obr:stolik}).
+  \item \textbf{Základná doska.} Kliknite na dosku, presuňte ju nad skrinku na zelenú značku
+    (obr.~\ref{obr:prenasanie}) a kliknite. Vezmite skrutkovač a zaskrutkujte šesť skrutiek dosky
+    (obr.~\ref{obr:skrutkovac}). Skrutkovač odložte klávesom \kl{Esc}.
+  \item \textbf{Procesor.} Kliknite na páčku pätice, čím ju otvoríte (obr.~\ref{obr:packa}). Vezmite
+    procesor zo stolíka a vložte ho do pätice. Kliknite znova na páčku; procesor sa zaistí. Keby ste
+    procesor vkladali pred otvorením páčky, hra ohlási \hlasenie{Najprv otvorte páčku pätice procesora.}
+  \item \textbf{Pasta a chladič.} Vezmite striekačku s~pastou a kliknite na procesor
+    (obr.~\ref{obr:pasta}). Odložte ju, vložte chladič na procesor a zaskrutkujte jeho štyri skrutky.
+  \item \textbf{Pamäť.} Vložte oba moduly do slotov A2 a B2, ktoré odporúča aj nápoveda; iné obsadenie slotov stojí body.
+  \item \textbf{SSD, grafická karta a zdroj.} Vložte disk do slotu M.2 a priskrutkujte ho (1 skrutka),
+    vložte grafickú kartu do slotu PCIe a priskrutkujte ju ku skrinke (2 skrutky), vložte zdroj
+    a priskrutkujte ho (4 skrutky). Stav ukazuje obr.~\ref{obr:vlozene}; nápoveda je na kroku 18/23.
+  \item \textbf{Pokus o~zapnutie.} Ak teraz kliknete na tlačidlo napájania, počítač sa nespustí:
+    hlásenie uvedie \hlasenie{Počítač sa nespustí: 24-pinový kábel zo zdroja do základnej dosky nie je
+    zapojený.} a okno Kontrola zostavy vymenuje päť problémov: tri káble zo zdroja, sieťový kábel
+    a vypnutý vypínač (obr.~\ref{obr:kontrola}).
+  \item \textbf{Káble.} Postupne kliknite na koncovku sieťového kábla pri predlžovačke a na svietiaci
+    konektor zdroja, potom na koncovky 24-pinového kábla, kábla grafiky a 8-pinového kábla procesora
+    a vždy na ich svietiace konektory (obr.~\ref{obr:kabel}). Kliknutím prepnite vypínač zdroja do
+    polohy~I (obr.~\ref{obr:zapojene}). Nápoveda ukáže \enquote{23/23 Stlačte tlačidlo napájania na skrinke.}
+  \item \textbf{Zapnutie.} Kliknite na tlačidlo napájania. Hlásenie \hlasenie{Počítač štartuje. Pozrite sa
+    na monitor.} potvrdí štart, ventilátory sa roztočia (obr.~\ref{obr:zapnuty}) a na monitore
+    prebehne test POST a prehľad systému (obr.~\ref{obr:post}, \ref{obr:monitor}).
+  \item \textbf{Hodnotenie.} Po piatich sekundách sa otvorí okno hodnotenia (obr.~\ref{obr:hodnotenie}):
+    \textbf{75 bodov, známka B$-$}, herný počítač pre 1080p s~odhadom približne 84~FPS. Body:
+    výkon 15/40 (84 / 59 / 34~FPS v~rozlíšení 1080p / 1440p / 4K, 16~GB pamäte, 1~TB disk),
+    kompatibilita 10/10, vyváženosť 5/5, zdroj 10/10, chladenie 10/10, pamäť 5/5, úložisko 5/5,
+    montáž 10/10, čas 5/5. Výsledok je nový rekord úrovne a uloží sa.
+  \item \textbf{Ďalší postup.} Najlepší možný výsledok úrovne je 76 bodov: lacnejšia doska Gigabyte B550M DS3H
+    a dva moduly po 16~GB, spolu za 930~€ (o~1 bod viac za veľkosť pamäte). Tlačidlom \btn{Skúsiť znova} úroveň začnete
+    odznova, tlačidlom \btn{Ďalšia úroveň} prejdete do úrovne~3.
+\end{enumerate}
+
+\end{document}

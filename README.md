@@ -68,3 +68,15 @@ Camera: left drag rotates, right drag pans, wheel zooms, W A S D or a drag with 
 | `js/audio.js` | synthesized sounds (Web Audio) | |
 | `js/i18n.js` | English / Slovak texts | |
 | `public/` | textures, OBJ/MTL models of the tools | |
+
+## Documentation
+
+The Slovak hand-in guides are in `docs/`: `Pouzivatelska_prirucka.pdf` (user guide) and
+`Systemova_prirucka.pdf` (system guide), built from the `.tex` files next to them (shared preamble and title
+page in `docs/spolocne.tex`, screenshots in `docs/img/`). Rebuild one with TeX Live (lualatex + latexmk),
+run in `docs/`; build files go to `work/tex/`:
+
+```sh
+latexmk -jobname=Pouzivatelska_prirucka pouzivatelska-prirucka.tex
+latexmk -jobname=Systemova_prirucka systemova-prirucka.tex
+```
