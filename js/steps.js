@@ -7,7 +7,7 @@
  * drawn as CatmullRomCurve3 tubes, the mains plug, the PSU rocker
  * switch, and the power strip with its lead to the wall outlet.
  * Author:  Andrii Kolomiiets
- * Version: 3.3, 2026-12-01
+ * Version: 3.5, 2026-12-03
  */
 import * as THREE from 'three';
 import { addMessages, t } from './i18n.js';
@@ -57,7 +57,7 @@ addMessages({
     'step.screwOut': 'Vyskrutkovať',
     'step.screwed.board': 'Základná doska je priskrutkovaná. Najprv vyskrutkujte skrutky skrutkovačom.',
     'step.screwed.cooler': 'Chladič je priskrutkovaný. Najprv vyskrutkujte skrutky skrutkovačom.',
-    'step.screwed.ssd': 'SSD disk je priskrutkovaný. Najprv vyskrutkujte skrutku skrutkovačom.',
+    'step.screwed.ssd': 'SSD je priskrutkovaný. Najprv vyskrutkujte skrutku skrutkovačom.',
     'step.screwed.gpu': 'Grafická karta je priskrutkovaná. Najprv vyskrutkujte skrutky skrutkovačom.',
     'step.screwed.psu': 'Zdroj je priskrutkovaný. Najprv vyskrutkujte skrutky skrutkovačom.',
     'step.tool.screwdriver': 'Skrutkovač',
@@ -81,12 +81,12 @@ addMessages({
     'step.plugPull': '{name} · kliknutím ho odpojíte',
     'step.plugHere': 'Zapojiť sem',
     'step.plugged': '{name} je zapojený.',
-    'step.noBoard': 'Najprv vložte základnú dosku. Tento kábel sa zapája do nej.',
+    'step.noBoard': 'Najprv vložte základnú dosku. Tento kábel sa do nej zapája.',
     'step.noGpu': 'Nie je tu grafická karta, do ktorej by sa tento kábel dal zapojiť.',
-    'step.noPsu': 'Najprv vložte zdroj. Sieťový kábel sa zapája doň.',
+    'step.noPsu': 'Najprv vložte zdroj. Sieťový kábel sa doň zapája.',
     'step.switchOn': 'Vypínač zdroja: zapnutý (I)',
     'step.switchOff': 'Vypínač zdroja: vypnutý (O)',
-    'step.powerOff': 'Pred prácou vo vnútri počítač najprv vypnite.',
+    'step.powerOff': 'Pred prácou v počítači ho najprv vypnite.',
   },
 });
 

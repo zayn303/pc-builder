@@ -4,7 +4,7 @@
  * the best score each budget can reach.
  * Pure logic: no DOM, no three.js.
  * Author:  Andrii Kolomiiets
- * Version: 3.2, 2026-12-01
+ * Version: 3.5, 2026-12-03
  */
 
 import { addMessages } from './i18n.js';
@@ -28,7 +28,7 @@ addMessages({
   },
   sk: {
     'level.1.name': 'Základná zostava',
-    'level.1.brief': 'Postavte za tieto peniaze čo najlepší počítač. Rýchly nebude, preto známka vysoko nevystúpi: nech sa počíta každé euro a každá skrutka.',
+    'level.1.brief': 'Postavte za tieto peniaze čo najlepší počítač. Rýchly nebude, preto ani známka nebude vysoká: rozhoduje každé euro a každá skrutka.',
     'level.2.name': 'Nižšia trieda',
     'level.2.brief': 'Postavte za tieto peniaze čo najlepší počítač. Na poriadnu grafickú kartu to stačí, ak zvyšok počítača zostane skromný.',
     'level.3.name': 'Stredná trieda',

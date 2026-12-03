@@ -6,7 +6,7 @@
  * The inset can be hidden (its own button, the GUI checkbox, ctx.views):
  * while hidden it is not rendered at all.
  * Author:  Andrii Kolomiiets
- * Version: 3.1, 2026-12-01
+ * Version: 3.5, 2026-12-03
  */
 import { addMessages, t, onLangChange } from './i18n.js';
 
@@ -39,7 +39,7 @@ addMessages({
     'view.gui.mode': 'Režim inšpekčnej kamery',
     'view.gui.zoom': 'Ortografické priblíženie',
     'view.gui.speed': 'Rýchlosť obletu',
-    'view.gui.helper': 'Pomocník kamery',
+    'view.gui.helper': 'Pomocný objekt kamery',
   },
 });
 

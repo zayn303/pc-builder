@@ -8,7 +8,7 @@
  * a drive stops at "No boot device". The stages are timed by the game
  * time of the update event, so switching the PC off ends them at once.
  * Author:  Andrii Kolomiiets
- * Version: 3.3, 2026-12-01
+ * Version: 3.5, 2026-12-03
  */
 import { addMessages, t, getLang, onLangChange } from './i18n.js';
 import { PLAYABLE_FPS, TOP_FPS, fullName, gameFps, memoryState, powerNeed, sizeText } from './parts.js';
@@ -53,8 +53,8 @@ addMessages({
   },
   sk: {
     'screen.noSignal': 'Žiadny signál',
-    'screen.post.title': 'POST · test po zapnutí počítača',
-    'screen.post.board': '{board} · pätica {socket} · čipová sada {chipset}',
+    'screen.post.title': 'POST · autotest po zapnutí',
+    'screen.post.board': '{board} · pätica {socket} · čipset {chipset}',
     'screen.post.cpu': 'Procesor',
     'screen.post.memory': 'Pamäť',
     'screen.post.storage': 'Úložisko',
@@ -64,11 +64,11 @@ addMessages({
     'screen.post.tested': '{done} MB z {all} MB',
     'screen.post.ok': 'Všetky testy prebehli v poriadku. Systém sa spúšťa z disku {drive} …',
     'screen.post.noBoot': 'Nenašlo sa zavádzacie zariadenie.',
-    'screen.post.noBootHint': 'Vypnite počítač, vložte úložisko a zapnite ho znova.',
+    'screen.post.noBootHint': 'Vypnite počítač, vložte úložisko a počítač znova zapnite.',
     'screen.cores': '{cores} jadier / {threads} vlákien',
     'screen.channel.single': 'jednokanálový režim',
     'screen.channel.dual': 'dvojkanálový režim',
-    'screen.channel.uneven': 'dvojkanálový režim, nerovnomerný',
+    'screen.channel.uneven': 'nerovnomerný dvojkanálový režim',
     'screen.igpu': 'Integrovaná grafika',
     'screen.igpu.of': 'procesora {cpu}',
     'screen.logo': 'Systém sa spúšťa',
